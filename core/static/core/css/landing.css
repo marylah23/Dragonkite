@@ -1,0 +1,176 @@
+:root {
+  --navy: #0F1F4B;
+  --gold: #F5B335;
+  --ink: #4A5370;
+  --line: #D5DBEC;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: 'Inter', sans-serif;
+  color: #fff;
+  background: #040405;
+}
+
+/* Hidden sheet that holds the shared SVG shapes */
+.sprite { position: absolute; width: 0; height: 0; }
+
+/* Full-screen shiny black background */
+.page {
+  position: relative;
+  overflow: hidden;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 44px 24px 190px;
+  background: radial-gradient(ellipse at 50% 0%, #2B2D38 0%, #0E0F14 55%, #040405 100%);
+}
+
+.curves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cars {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.cars svg {
+  flex: none;
+  fill: #171921;
+  stroke: #3E4150;
+  stroke-width: 1.5;
+}
+
+/* Everything the visitor reads sits above the background */
+.content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  width: 100%;
+}
+
+/* Logo */
+.logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.wordmark {
+  font: 700 clamp(40px, 6vw, 60px) / 1 'Space Grotesk', sans-serif;
+  letter-spacing: -1px;
+}
+
+.wordmark span { color: var(--gold); }
+
+.tagline {
+  margin-top: 8px;
+  font: 600 18px 'Inter', sans-serif;
+  letter-spacing: 0.5em;
+}
+
+/* Welcome text */
+.welcome { text-align: center; }
+
+.welcome h1 {
+  margin: 0 0 6px;
+  font: 700 clamp(22px, 3vw, 30px) 'Space Grotesk', sans-serif;
+}
+
+.welcome p {
+  margin: 0;
+  font-size: 18px;
+  color: #C9CEDD;
+}
+
+/* Login cards */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 28px;
+  width: 100%;
+}
+
+.card {
+  flex: 1 1 280px;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px;
+  text-align: center;
+  text-decoration: none;
+  color: var(--navy);
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+}
+
+.card:hover,
+.card:focus-visible {
+  border-color: var(--gold);
+  outline: none;
+}
+
+.icon-circle {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--navy);
+}
+
+.card h2 {
+  margin: 0;
+  font: 700 24px 'Space Grotesk', sans-serif;
+}
+
+.card p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.arrow {
+  width: 40px;
+  height: 40px;
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+.footer {
+  margin-top: 12px;
+  font-size: 14px;
+  color: #AEB4C6;
+}
+
+/* Smaller screens: show only two cars */
+@media (max-width: 900px) {
+  .cars svg:nth-child(n + 3) { display: none; }
+}

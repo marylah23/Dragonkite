@@ -1,0 +1,129 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dragon Kite Car Hire</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
+  <link rel="stylesheet" href="{% static 'core/css/landing.css' %}">
+</head>
+<body>
+
+  <!-- Reusable shapes: four car silhouettes and the gradients used by the logo and curves -->
+  <svg class="sprite" aria-hidden="true">
+    <defs>
+      <symbol id="sedan" viewBox="0 0 360 150">
+        <path d="M8 118L20 100Q30 92 60 88L100 62Q140 44 200 44Q250 46 280 70L318 82Q350 90 352 112V126H8Z"/>
+        <circle cx="88" cy="130" r="21"/><circle cx="272" cy="130" r="21"/>
+        <circle cx="88" cy="130" r="9" fill="#0B0B10"/><circle cx="272" cy="130" r="9" fill="#0B0B10"/>
+      </symbol>
+      <symbol id="suv" viewBox="0 0 360 150">
+        <path d="M10 120L14 84Q16 74 30 72L70 70L92 40Q100 34 112 34H250Q262 34 270 42L300 70L330 76Q350 80 352 100V126H10Z"/>
+        <circle cx="88" cy="130" r="21"/><circle cx="272" cy="130" r="21"/>
+        <circle cx="88" cy="130" r="9" fill="#0B0B10"/><circle cx="272" cy="130" r="9" fill="#0B0B10"/>
+      </symbol>
+      <symbol id="coupe" viewBox="0 0 360 150">
+        <path d="M6 118Q10 104 40 98L110 84Q150 58 210 56Q260 58 290 82L336 92Q354 98 354 114V124H6Z"/>
+        <circle cx="88" cy="128" r="21"/><circle cx="272" cy="128" r="21"/>
+        <circle cx="88" cy="128" r="9" fill="#0B0B10"/><circle cx="272" cy="128" r="9" fill="#0B0B10"/>
+      </symbol>
+      <symbol id="hatch" viewBox="0 0 360 150">
+        <path d="M10 120V96Q12 86 30 82L74 78L108 46Q116 40 130 40H224Q246 42 260 60L290 80L330 86Q350 90 352 108V124H10Z"/>
+        <circle cx="88" cy="128" r="21"/><circle cx="272" cy="128" r="21"/>
+        <circle cx="88" cy="128" r="9" fill="#0B0B10"/><circle cx="272" cy="128" r="9" fill="#0B0B10"/>
+      </symbol>
+      <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+        <stop offset=".5" stop-color="#fff" stop-opacity=".28"/>
+        <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="goldline" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#F5B335" stop-opacity="0"/>
+        <stop offset=".5" stop-color="#F5B335" stop-opacity=".55"/>
+        <stop offset="1" stop-color="#F5B335" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff" stop-opacity=".09"/>
+        <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#FFE29A"/>
+        <stop offset=".5" stop-color="#F5B335"/>
+        <stop offset="1" stop-color="#B87D00"/>
+      </linearGradient>
+    </defs>
+  </svg>
+
+  <div class="page">
+
+    <!-- Background curves -->
+    <svg class="curves" viewBox="0 0 1440 860" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M-60 520C260 300 620 700 1500 200V0H-60Z" fill="url(#gloss)"/>
+      <path d="M-60 700C300 480 760 860 1500 420" fill="none" stroke="url(#sheen)" stroke-width="2"/>
+      <path d="M-60 620C340 380 800 780 1500 320" fill="none" stroke="url(#goldline)" stroke-width="2"/>
+      <path d="M-60 780C380 600 820 900 1500 560" fill="none" stroke="url(#sheen)" stroke-width="1.5"/>
+      <path d="M200 -20C520 220 980 120 1500 -20" fill="none" stroke="url(#sheen)" stroke-width="1.5"/>
+    </svg>
+
+    <!-- Four cars along the bottom -->
+    <div class="cars" aria-hidden="true">
+      <svg width="300" height="125" viewBox="0 0 360 150"><use href="#sedan"/></svg>
+      <svg width="310" height="130" viewBox="0 0 360 150"><use href="#suv"/></svg>
+      <svg width="320" height="133" viewBox="0 0 360 150"><use href="#coupe"/></svg>
+      <svg width="290" height="121" viewBox="0 0 360 150"><use href="#hatch"/></svg>
+    </div>
+
+    <main class="content">
+
+      <!-- Logo: round emblem + wordmark -->
+      <header class="logo">
+        <svg class="emblem" width="116" height="116" viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="57" fill="#0B0B10" stroke="url(#ring)" stroke-width="4"/>
+          <circle cx="60" cy="60" r="48" fill="none" stroke="url(#ring)" stroke-width="1.5"/>
+          <path d="M60 14L84 40L60 72L36 40Z" fill="url(#ring)"/>
+          <path d="M60 14V72M36 40H84" stroke="#0B0B10" stroke-width="2"/>
+          <path d="M60 72C52 78 68 82 60 88" fill="none" stroke="#F5B335" stroke-width="2.5" stroke-linecap="round"/>
+          <svg x="25" y="84" width="70" height="29" viewBox="0 0 360 150" fill="#fff"><use href="#sedan"/></svg>
+        </svg>
+        <div>
+          <div class="wordmark">Dragon <span>Kite</span></div>
+          <div class="tagline">CAR HIRE</div>
+        </div>
+      </header>
+
+      <section class="welcome">
+        <h1>Welcome to the Dragon Kite Management System</h1>
+        <p>Select your login type to continue</p>
+      </section>
+
+      <!-- The two login choices (links will point to real login pages later) -->
+      <nav class="choices">
+        <a class="card" href="#">
+          <span class="icon-circle">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7z"/></svg>
+          </span>
+          <h2>Employee</h2>
+          <p>Daily operations</p>
+          <span class="arrow">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="3" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </span>
+        </a>
+        <a class="card" href="#">
+          <span class="icon-circle">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2l9 4v6c0 5-4 9-9 10C7 21 3 17 3 12V6z"/></svg>
+          </span>
+          <h2>Administrator</h2>
+          <p>Full access</p>
+          <span class="arrow">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="3" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </span>
+        </a>
+      </nav>
+
+      <footer class="footer">Dragon Kite Car Hire © 2026</footer>
+    </main>
+  </div>
+</body>
+</html>
