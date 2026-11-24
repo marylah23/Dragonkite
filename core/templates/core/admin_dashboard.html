@@ -1,0 +1,157 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administrator Dashboard | Dragon Kite Car Hire</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
+  <link rel="stylesheet" href="{% static 'core/css/dashboard.css' %}">
+</head>
+<body>
+
+  <!-- Shared car shape, reused below -->
+  <svg class="sprite" aria-hidden="true">
+    <defs>
+      <symbol id="car" viewBox="0 0 360 150">
+        <path d="M8 118L20 100Q30 92 60 88L100 62Q140 44 200 44Q250 46 280 70L318 82Q350 90 352 112V126H8Z"/>
+        <circle cx="88" cy="130" r="21"/><circle cx="272" cy="130" r="21"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="app">
+
+    <!-- ===== Sidebar ===== -->
+    <aside class="side">
+      <div class="brand">
+        <svg width="30" height="30" viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M18 2L32 16L18 34L4 16Z" fill="#F5B335"/>
+          <path d="M18 2V34M4 16H32" stroke="#0F1F4B" stroke-width="1.5"/>
+        </svg>
+        <span>Dragon <b>Kite</b></span>
+      </div>
+
+      <div class="me">
+        <div class="avatar">HA</div>
+        <div>
+          <b>Harold</b>
+          <small>Administrator</small>
+          <small><span class="online-dot"></span>Online</small>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <a class="active" href="#">Dashboard</a>
+        <a href="#">Vehicles</a>
+        <a href="#">Clients</a>
+        <a href="#">Bookings &amp; Leases</a>
+        <a href="#">Payments</a>
+        <a href="#">Owners &amp; contracts</a>
+        <a href="#">Reports</a>
+        <a href="#">Staff &amp; access</a>
+        <a href="#">Help &amp; Support</a>
+      </nav>
+
+      <a class="logout" href="#">Logout</a>
+    </aside>
+
+    <!-- ===== Main area ===== -->
+    <main class="main">
+
+      <!-- Top bar -->
+      <div class="topbar">
+        <input type="search" aria-label="Search" placeholder="Search clients, vehicles or bookings…">
+        <div class="bell">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="#0F1F4B" aria-hidden="true"><path d="M12 22a2 2 0 002-2h-4a2 2 0 002 2zm6-6V11a6 6 0 00-5-5.9V4a1 1 0 00-2 0v1.1A6 6 0 006 11v5l-2 2v1h16v-1z"/></svg>
+          <i>2</i>
+        </div>
+        <div class="today">{% now "D, M j, Y" %}</div>
+      </div>
+
+      <!-- Welcome banner -->
+      <section class="hero">
+        <div>
+          <h2>Welcome back, Harold!</h2>
+          <p>Here’s how the business is performing this month.</p>
+        </div>
+        <svg viewBox="0 0 720 150" aria-hidden="true">
+          <use href="#car" x="0" width="360" height="150"/>
+          <use href="#car" x="360" width="360" height="150"/>
+        </svg>
+      </section>
+
+      <!-- Summary boxes -->
+      <section class="stats">
+        <div class="stat">
+          <div class="icon"><svg width="32" height="14" viewBox="0 0 360 150" fill="#fff" aria-hidden="true"><use href="#car"/></svg></div>
+          <div><strong>8</strong><small>Total vehicles</small><a href="#">3 available · 5 leased →</a></div>
+        </div>
+        <div class="stat">
+          <div class="icon gold"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></div>
+          <div><strong>412,000</strong><small>Rental revenue (KSh)</small><a href="#">View revenue →</a></div>
+        </div>
+        <div class="stat">
+          <div class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 2h2v2h6V2h2v2h3v18H4V4h3zM6 9v11h12V9z"/></svg></div>
+          <div><strong>18,000</strong><small>Outstanding payments (KSh)</small><a href="#">View clients →</a></div>
+        </div>
+        <div class="stat">
+          <div class="icon gold"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg></div>
+          <div><strong>268,000</strong><small>Due to car owners (KSh)</small><a href="#">View owners →</a></div>
+        </div>
+      </section>
+
+      <!-- Panels -->
+      <div class="panels">
+
+        <section class="panel wide">
+          <h2>Top 4 vehicles by profit (month)</h2>
+          <table>
+            <tr>
+              <th>Vehicle</th>
+              <th class="num">Revenue</th>
+              <th class="num">Owner payment</th>
+              <th class="num">Expenses</th>
+              <th class="num">Profit</th>
+            </tr>
+            <tr><td>KDA 214K · Toyota Fielder</td><td class="num">84,000</td><td class="num">52,000</td><td class="num">9,500</td><td class="num"><b>22,500</b></td></tr>
+            <tr><td>KCY 905M · Nissan X-Trail</td><td class="num">62,000</td><td class="num">40,000</td><td class="num">6,200</td><td class="num"><b>15,800</b></td></tr>
+            <tr><td>KDB 772N · Subaru Forester</td><td class="num">58,000</td><td class="num">38,000</td><td class="num">7,300</td><td class="num"><b>12,700</b></td></tr>
+            <tr><td>KCZ 618L · Honda Fit</td><td class="num">38,000</td><td class="num">28,000</td><td class="num">4,100</td><td class="num"><b>5,900</b></td></tr>
+          </table>
+        </section>
+
+        <section class="panel">
+          <h2>Revenue</h2>
+          <div class="tabs"><span>Daily</span><span class="active">Weekly</span><span>Monthly</span></div>
+          <div class="bars">
+            <i style="height: 45%"></i>
+            <i style="height: 62%"></i>
+            <i style="height: 80%"></i>
+            <i style="height: 100%"></i>
+          </div>
+          <div class="bar-labels"><span>Week 1</span><span>Week 2</span><span>Week 3</span><span>Week 4</span></div>
+        </section>
+
+        <div>
+          <section class="panel" style="margin-bottom: 12px;">
+            <h2>Insurance and service reminders</h2>
+            <ul class="reminders">
+              <li>KDD 331P · Insurance expires in 12 days <span class="badge warn">Soon</span></li>
+              <li>KCY 905M · Service due at 85,000 km <span class="badge warn">Soon</span></li>
+              <li>KDA 214K · Insurance valid until March <span class="badge ok">OK</span></li>
+            </ul>
+          </section>
+
+          <div class="note access">
+            <b>Your access level: Administrator</b>
+            Full access, including owner contracts, payments to owners and profitability reports.
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+</body>
+</html>

@@ -309,3 +309,38 @@ td { padding: 10px 6px; border-bottom: 1px solid #EEF1F7; }
   .actions { grid-template-columns: repeat(2, 1fr); }
   .hero svg { display: none; }
 }
+
+
+/* ---------- Administrator extras ---------- */
+.panel.wide { grid-column: 1 / -1; }
+
+.num { text-align: right; }
+
+.tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+
+.tabs span {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 13px;
+}
+
+.tabs .active { background: var(--navy); color: #fff; }
+
+.bars { display: flex; align-items: flex-end; gap: 12px; height: 150px; }
+
+.bars i {
+  flex: 1;
+  display: block;
+  border-radius: 4px 4px 0 0;
+  background: var(--navy);
+}
+
+.bars i:nth-child(even) { background: var(--gold); }
+
+.bar-labels { display: flex; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--ink); }
+.bar-labels span { flex: 1; text-align: center; }
+
+.reminders { margin: 0; padding: 0; list-style: none; }
+.reminders li { padding: 10px 0; border-bottom: 1px solid #EEF1F7; font-size: 14px; }
+
