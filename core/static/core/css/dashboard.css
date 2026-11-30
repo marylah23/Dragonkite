@@ -344,3 +344,44 @@ td { padding: 10px 6px; border-bottom: 1px solid #EEF1F7; }
 .reminders { margin: 0; padding: 0; list-style: none; }
 .reminders li { padding: 10px 0; border-bottom: 1px solid #EEF1F7; font-size: 14px; }
 
+/* ================= Dark theme ================= */
+:root {
+  --bg: #0B1020;
+  --line: #27304F;
+  --ink: #A9B3CF;
+  --text: #E8ECF8;
+  --card: #141B33;
+  color-scheme: dark;
+}
+
+body { background: var(--bg); color: var(--text); }
+
+.side { border-right: 1px solid var(--line); }
+
+.topbar input { background: var(--card); color: var(--text); }
+.bell, .stat, .panel { background: var(--card); }
+.bell svg { fill: var(--text); }
+
+.stat a { color: #AFC2FF; }
+.icon { background: #24397A; }
+
+th { background: #1B2442; }
+td { border-bottom-color: #232C4B; }
+.reminders li { border-bottom-color: #232C4B; }
+
+.ok { background: #14391F; color: #86EFAC; }
+.late { background: #4A1A1A; color: #FCA5A5; }
+.warn { background: #4A3A10; color: #FCD34D; }
+.info { background: #1E2A52; color: #AFC2FF; }
+
+.vehicle { background: #1B2442; }
+.vehicle svg { fill: #C9D3F5; }
+
+.actions a { color: var(--text); }
+.actions i { background: #24397A; }
+
+.note.access { background: #12301F; border-color: #1F5A37; }
+.note.tip { background: #3A2F10; border-color: #6B5518; }
+
+.tabs .active { background: #24397A; }
+.bars i { background: #5B7BE0; }
