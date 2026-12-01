@@ -23,8 +23,8 @@ def employee_dashboard(request):
         'available_count': available_vehicles.count(),
         'leased_count': Vehicle.objects.filter(booking__status='active').distinct().count(),
         'returns_today': active_bookings.filter(expected_return__date=today).count(),
-        'upcoming_returns': active_bookings.order_by('expected_return')[:5],
-        'recent_bookings': Booking.objects.order_by('-id')[:5],
+        'upcoming_returns': active_bookings.select_related('client', 'vehicle').order_by('expected_return')[:8],
+        'recent_bookings': Booking.objects.select_related('client', 'vehicle').order_by('-collection_date')[:8],
     }
     return render(request, 'core/employee_dashboard.html', context)
 
@@ -44,15 +44,45 @@ def admin_dashboard(request):
 
     revenue = sum(b.amount for b in month_bookings)
 
-    # Revenue and number of bookings for each vehicle
-    per_vehicle = {}
+    # Add up this month's bookings, revenue and days rented for each vehicle
+    totals = {}
     for b in month_bookings:
-        row = per_vehicle.setdefault(
-            b.vehicle_id, {'vehicle': b.vehicle, 'bookings': 0, 'revenue': 0}
-        )
-        row['bookings'] += 1
-        row['revenue'] += b.amount
-    vehicle_rows = sorted(per_vehicle.values(), key=lambda r: r['revenue'], reverse=True)[:5]
+        t = totals.setdefault(b.vehicle_id, {'bookings': 0, 'revenue': 0, 'days': 0})
+        t['bookings'] += 1
+        t['revenue'] += b.amount
+        t['days'] += b.days
+
+    # One row for every vehicle, so a car with a monthly fee shows even with no bookings
+    vehicle_rows = []
+    owners_due = 0
+    missing_agreements = 0
+    unassigned_revenue = 0
+
+    for vehicle in Vehicle.objects.select_related('owner', 'owneragreement'):
+        t = totals.get(vehicle.id, {'bookings': 0, 'revenue': 0, 'days': 0})
+        agreement = getattr(vehicle, 'owneragreement', None)
+
+        owner_due = None
+        profit = None
+
+        if agreement:
+            owner_due = agreement.amount_due(t['revenue'], t['days'])
+            profit = t['revenue'] - owner_due
+            owners_due += owner_due
+        else:
+            missing_agreements += 1
+            unassigned_revenue += t['revenue']
+
+        vehicle_rows.append({
+            'vehicle': vehicle,
+            'bookings': t['bookings'],
+            'revenue': t['revenue'],
+            'owner_due': owner_due,
+            'profit': profit,
+        })
+
+    vehicle_rows.sort(key=lambda r: r['revenue'], reverse=True)
+    profit_before_expenses = sum(r['profit'] for r in vehicle_rows if r['profit'] is not None)
 
     # Revenue for each week of the month (days 1-7, 8-14, 15-21, 22 onwards)
     weeks = [0, 0, 0, 0]
@@ -70,6 +100,10 @@ def admin_dashboard(request):
         'available_count': Vehicle.objects.exclude(booking__status='active').count(),
         'leased_count': Vehicle.objects.filter(booking__status='active').distinct().count(),
         'revenue': revenue,
+        'owners_due': owners_due,
+        'profit_before_expenses': profit_before_expenses,
+        'missing_agreements': missing_agreements,
+        'unassigned_revenue': unassigned_revenue,
         'month_name': today.strftime('%B %Y'),
         'vehicle_rows': vehicle_rows,
         'week_bars': week_bars,

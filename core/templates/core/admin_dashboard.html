@@ -34,7 +34,7 @@
       </div>
 
       <div class="me">
-        <div class="avatar">HA</div>
+        <div class="avatar">HB</div>
         <div>
           <b>Harold</b>
           <small>Administrator</small>
@@ -96,34 +96,54 @@
           <div class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 2h2v2h6V2h2v2h3v18H4V4h3zM6 9v11h12V9z"/></svg></div>
           <div><strong>—</strong><small>Outstanding payments</small><a href="#">Needs payment records</a></div>
         </div>
-        <div class="stat">
+         <div class="stat">
           <div class="icon gold"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg></div>
-          <div><strong>—</strong><small>Due to car owners</small><a href="#">Needs owner agreements</a></div>
+          <div><strong>{{ owners_due|floatformat:"0g" }}</strong><small>Due to car owners (KSh)</small><a href="#">{{ month_name }}</a></div>
+        </div>
+        <div class="stat">
+          <div class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/></svg></div>
+          <div><strong>{{ profit_before_expenses|floatformat:"0g" }}</strong><small>Profit before expenses (KSh)</small><a href="#">{{ month_name }}</a></div>
         </div>
       </section>
 
       <!-- Panels -->
       <div class="panels">
 
-        <section class="panel wide">
-          <h2>Revenue by vehicle ({{ month_name }})</h2>
+                <section class="panel wide">
+          <h2>Vehicle performance ({{ month_name }})</h2>
           <table>
             <tr>
               <th>Vehicle</th>
+              <th>Owner</th>
               <th class="num">Bookings</th>
-              <th class="num">Revenue (KSh)</th>
+              <th class="num">Revenue</th>
+              <th class="num">Owner payment</th>
+              <th class="num">Profit before expenses</th>
             </tr>
             {% for row in vehicle_rows %}
             <tr>
               <td>{{ row.vehicle.registration_number }} · {{ row.vehicle.make }} {{ row.vehicle.model_name }}</td>
+              <td>{{ row.vehicle.owner.full_name }}</td>
               <td class="num">{{ row.bookings }}</td>
-              <td class="num"><b>{{ row.revenue|floatformat:"0g" }}</b></td>
+              <td class="num">{{ row.revenue|floatformat:"0g" }}</td>
+              {% if row.owner_due is None %}
+              <td class="num" colspan="2">No agreement set</td>
+              {% else %}
+              <td class="num">{{ row.owner_due|floatformat:"0g" }}</td>
+              <td class="num"><b>{{ row.profit|floatformat:"0g" }}</b></td>
+              {% endif %}
             </tr>
             {% empty %}
-            <tr><td colspan="3">No active or returned bookings this month yet.</td></tr>
+            <tr><td colspan="6">No vehicles yet.</td></tr>
             {% endfor %}
+            <tr>
+              <td colspan="3"><b>Total</b></td>
+              <td class="num"><b>{{ revenue|floatformat:"0g" }}</b></td>
+              <td class="num"><b>{{ owners_due|floatformat:"0g" }}</b></td>
+              <td class="num"><b>{{ profit_before_expenses|floatformat:"0g" }}</b></td>
+            </tr>
           </table>
-          <p style="margin: 12px 0 0; font-size: 13px;">Owner payments and expenses are not recorded yet, so profit can’t be shown. Once they are, this table gets those columns.</p>
+          <p style="margin: 12px 0 0; font-size: 13px;">Profit is before expenses: repairs, service and insurance aren’t recorded yet. Vehicles with no agreement are left out of the owner payment and profit totals.</p>
         </section>
 
         <section class="panel">

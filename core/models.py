@@ -1,6 +1,8 @@
 from django.db import models
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 import math
+
 
 # owner table
 class Owner(models.Model):
@@ -86,6 +88,34 @@ class Booking(models.Model):
                 expected_return__gt=self.collection_date,
             ).exclude(pk=self.pk)
 
-            if clashes.exists():
-                raise ValidationError('This vehicle is already booked for those dates.')
-    
+            clash = clashes.first()
+            if clash:
+                raise ValidationError(
+                    f'This vehicle is already booked by {clash.client} '
+                    f'({clash.get_status_display()}) from '
+                    f'{timezone.localtime(clash.collection_date):%d %b %H:%M} to '
+                    f'{timezone.localtime(clash.expected_return):%d %b %H:%M}.'
+                )
+
+
+ # owner agreement table
+class OwnerAgreement(models.Model):
+    BASIS_CHOICES = [
+        ('per_day', 'Fixed amount per day rented'),
+        ('monthly', 'Fixed amount per month'),
+        ('percentage', 'Percentage of rental income'),
+    ]
+
+    vehicle = models.OneToOneField(Vehicle, on_delete=models.PROTECT)
+    basis = models.CharField(max_length=20, choices=BASIS_CHOICES, default='per_day')
+    rate = models.DecimalField(max_digits=10, decimal_places=2)
+
+    def __str__(self):
+        return f"{self.vehicle} - {self.get_basis_display()}"
+
+    def amount_due(self, revenue, days_rented):
+        if self.basis == 'per_day':
+            return self.rate * days_rented
+        if self.basis == 'monthly':
+            return self.rate
+        return revenue * self.rate / 100
