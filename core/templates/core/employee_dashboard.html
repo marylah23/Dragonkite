@@ -34,9 +34,9 @@
       </div>
 
       <div class="me">
-        <div class="avatar">AM</div>
+        <div class="avatar">{{ user.sername|slice:":2"|upper }}</div>
         <div>
-          <b>Anaya M.</b>
+          <b>{{ user.get_full_name|default:user.username }}</b>
           <small>Employee</small>
           <small><span class="online-dot"></span>Online</small>
         </div>
@@ -52,7 +52,10 @@
         <a href="#">Help &amp; Support</a>
       </nav>
 
-      <a class="logout" href="#">Logout</a>
+      <form class="logout-form" method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="logout">Logout</button>
+      </form>
     </aside>
 
     <!-- ===== Main area ===== -->
@@ -71,7 +74,7 @@
       <!-- Welcome banner -->
       <section class="hero">
         <div>
-          <h2>Welcome back, Anaya!</h2>
+          <h2>Welcome back, {{user.first_name}}</h2>
           <p>Here’s what’s happening with your car leasing today.</p>
         </div>
         <svg viewBox="0 0 720 150" aria-hidden="true">

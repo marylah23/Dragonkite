@@ -385,3 +385,20 @@ td { border-bottom-color: #232C4B; }
 
 .tabs .active { background: #24397A; }
 .bars i { background: #5B7BE0; }
+
+
+/* ---------- Logout button ---------- */
+.logout-form { margin-top: auto; }
+
+button.logout {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid #2B4080;
+  background: none;
+  text-align: left;
+  font-family: 'Inter', sans-serif;
+  cursor: pointer;
+}
+
+button.logout:hover { color: #fff; }
