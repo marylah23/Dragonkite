@@ -100,7 +100,7 @@
 
       <!-- The two login choices (links will point to real login pages later) -->
       <nav class="choices">
-        <a class="card" href="#">
+        <a class="card" href="{% url 'login' %}">
           <span class="icon-circle">
             <svg width="30" height="30" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7z"/></svg>
           </span>
@@ -110,7 +110,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="3" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
           </span>
         </a>
-        <a class="card" href="#">
+        <a class="card" href="{% url 'login_admin' %}">
           <span class="icon-circle">
             <svg width="30" height="30" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2l9 4v6c0 5-4 9-9 10C7 21 3 17 3 12V6z"/></svg>
           </span>
@@ -120,7 +120,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="3" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
           </span>
         </a>
-      </nav>
+      </nav>  
 
       <footer class="footer">Dragon Kite Car Hire © 2026</footer>
     </main>

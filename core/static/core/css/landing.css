@@ -25,7 +25,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 44px 24px 190px;
+  padding: 80px 24px 190px;
   background: radial-gradient(ellipse at 50% 0%, #2B2D38 0%, #0E0F14 55%, #040405 100%);
 }
 
@@ -174,3 +174,64 @@ body {
 @media (max-width: 900px) {
   .cars svg:nth-child(n + 3) { display: none; }
 }
+
+
+/* ---------- Login page ---------- */
+.login-page { justify-content: center; padding-bottom: 44px; }
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font: 700 34px 'Space Grotesk', sans-serif;
+}
+
+.login-brand b { color: var(--gold); }
+
+.login-card {
+  width: 100%;
+  padding: 32px;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--navy);
+}
+
+.login-card h1 { margin: 0 0 4px; font: 700 26px 'Space Grotesk', sans-serif; }
+.login-card .sub { margin: 0 0 20px; font-size: 15px; color: var(--ink); }
+.login-card label { display: block; margin: 14px 0 6px; font-size: 14px; font-weight: 600; }
+
+.login-card input[type="text"],
+.login-card input[type="password"] {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid #8A8A98;
+  border-radius: 8px;
+  font: 16px 'Inter', sans-serif;
+}
+
+.login-card input:focus { outline: 2px solid var(--navy); outline-offset: 2px; }
+
+.login-card button {
+  width: 100%;
+  height: 48px;
+  margin-top: 22px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--gold);
+  color: var(--navy);
+  font: 600 16px 'Inter', sans-serif;
+  cursor: pointer;
+}
+
+.form-error {
+  margin: 0 0 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #FDE8E8;
+  color: #9B1C1C;
+  font-size: 14px;
+}
+
+.back-link { display: block; margin-top: 16px; text-align: center; font-size: 14px; color: var(--ink); }

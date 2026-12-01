@@ -1,20 +1,62 @@
-from django.db.models import F
-from django.shortcuts import render
+from functools import wraps
+
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
+from django.core.exceptions import PermissionDenied
+from django.db.models import F, Q
+from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from .models import Booking, Vehicle
+
+
+def is_admin(user):
+    return user.is_superuser or user.groups.filter(name='Administrator').exists()
+
+
+def is_employee(user):
+    return is_admin(user) or user.groups.filter(name='Employee').exists()
+
+
+def role_required(check):
+    """Let in only logged-in users who pass the check. Everyone else is refused."""
+    def decorator(view):
+        @wraps(view)
+        def wrapper(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                return redirect_to_login(request.get_full_path())
+            if not check(request.user):
+                raise PermissionDenied
+            return view(request, *args, **kwargs)
+        return wrapper
+    return decorator
+
+
+def busy_vehicle_ids(now):
+    """Vehicles that are out, or reserved and due to be collected."""
+    return Booking.objects.filter(
+        Q(status='active')
+        | Q(status='reserved', collection_date__lte=now, expected_return__gte=now)
+    ).values_list('vehicle_id', flat=True)
 
 
 def landing(request):
     return render(request, 'core/landing.html')
 
 
+@login_required
+def after_login(request):
+    if is_admin(request.user):
+        return redirect('admin_dashboard')
+    return redirect('employee_dashboard')
+
+@role_required(is_employee)
 def employee_dashboard(request):
     now = timezone.now()
     today = timezone.localdate()
 
     active_bookings = Booking.objects.filter(status='active')
-    available_vehicles = Vehicle.objects.exclude(booking__status='active')
+    available_vehicles = Vehicle.objects.exclude(id__in=busy_vehicle_ids(now))
 
     context = {
         'now': now,
@@ -28,7 +70,7 @@ def employee_dashboard(request):
     }
     return render(request, 'core/employee_dashboard.html', context)
 
-
+@role_required(is_admin)
 def admin_dashboard(request):
     now = timezone.now()
     today = timezone.localdate()
@@ -97,7 +139,7 @@ def admin_dashboard(request):
 
     context = {
         'total_vehicles': Vehicle.objects.count(),
-        'available_count': Vehicle.objects.exclude(booking__status='active').count(),
+        'available_count': Vehicle.objects.exclude(id__in=busy_vehicle_ids(now)).count(),
         'leased_count': Vehicle.objects.filter(booking__status='active').distinct().count(),
         'revenue': revenue,
         'owners_due': owners_due,
