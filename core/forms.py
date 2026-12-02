@@ -1,7 +1,52 @@
 from django import forms
 from django.utils import timezone
 
-from .models import Booking, Payment
+from .models import Booking, Client, Payment
+
+
+class ClientForm(forms.ModelForm):
+    class Meta:
+        model = Client
+        fields = ['full_name', 'phone', 'email', 'id_number', 'driving_licence_number']
+
+    def clean_id_number(self):
+        id_number = self.cleaned_data['id_number'].strip()
+        if Client.objects.filter(id_number__iexact=id_number).exists():
+            raise forms.ValidationError(
+                'A client with this ID number is already registered. Choose them when creating the booking.'
+            )
+        return id_number
+
+
+class BookingForm(forms.ModelForm):
+    class Meta:
+        model = Booking
+        fields = ['client', 'vehicle', 'collection_date', 'expected_return', 'daily_rate']
+        help_texts = {
+            'collection_date': 'Format: 2026-12-02 14:30',
+            'expected_return': 'Format: 2026-12-05 12:00',
+            'daily_rate': 'KSh per day, agreed with this client',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['collection_date'].initial = timezone.localtime().strftime('%Y-%m-%d %H:%M')
+        self.fields['client'].queryset = Client.objects.order_by('full_name')
+
+        # Latest end date of any reserved or active booking, for each vehicle
+        latest_end = {}
+        taken = Booking.objects.filter(status__in=['reserved', 'active']).order_by('expected_return')
+        for b in taken:
+            latest_end[b.vehicle_id] = b.expected_return
+
+        def vehicle_label(v):
+            name = f"{v.registration_number} · {v.make} {v.model_name}"
+            end = latest_end.get(v.id)
+            if end:
+                return f"{name} — booked until {timezone.localtime(end):%d %b %H:%M}"
+            return f"{name} — available"
+
+        self.fields['vehicle'].label_from_instance = vehicle_label
 
 
 class PaymentForm(forms.ModelForm):

@@ -7,7 +7,8 @@ from django.db.models import F, Q
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.contrib import messages
-from .forms import PaymentForm, ReturnForm
+from django.urls import reverse
+from .forms import BookingForm, ClientForm, PaymentForm, ReturnForm
 
 from .models import Booking, Vehicle
 from .forms import PaymentForm
@@ -220,3 +221,44 @@ def record_return(request):
     else:
         form = ReturnForm()
     return render(request, 'core/record_return.html', {'form': form})
+
+@role_required(is_employee)
+def register_client(request):
+    if request.method == 'POST':
+        form = ClientForm(request.POST)
+        if form.is_valid():
+            client = form.save()
+            messages.success(request, f'{client.full_name} registered. Now create their booking.')
+            return redirect(f"{reverse('new_booking')}?client={client.pk}")
+    else:
+        form = ClientForm()
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': 'Register a client',
+        'button': 'Save client',
+    })
+
+
+@role_required(is_employee)
+def new_booking(request):
+    if request.method == 'POST':
+        form = BookingForm(request.POST)
+        if form.is_valid():
+            booking = form.save(commit=False)
+            if booking.collection_date <= timezone.now():
+                booking.status = 'active'
+            else:
+                booking.status = 'reserved'
+            booking.save()
+            messages.success(
+                request,
+                f'Booking created: {booking.client} · {booking.vehicle} ({booking.get_status_display().lower()}).',
+            )
+            return redirect('employee_dashboard')
+    else:
+        form = BookingForm(initial={'client': request.GET.get('client')})
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': 'New booking',
+        'button': 'Save booking',
+    })
