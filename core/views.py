@@ -6,8 +6,10 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import F, Q
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.contrib import messages
 
 from .models import Booking, Vehicle
+from .forms import PaymentForm
 
 
 def is_admin(user):
@@ -66,7 +68,7 @@ def employee_dashboard(request):
         'leased_count': Vehicle.objects.filter(booking__status='active').distinct().count(),
         'returns_today': active_bookings.filter(expected_return__date=today).count(),
         'upcoming_returns': active_bookings.select_related('client', 'vehicle').order_by('expected_return')[:8],
-        'recent_bookings': Booking.objects.select_related('client', 'vehicle').order_by('-collection_date')[:8],
+        'recent_bookings': Booking.objects.select_related('client', 'vehicle').prefetch_related('payments').order_by('-collection_date')[:8],
     }
     return render(request, 'core/employee_dashboard.html', context)
 
@@ -137,6 +139,20 @@ def admin_dashboard(request):
         for i, w in enumerate(weeks)
     ]
 
+    # Money still owed: every booking that has started, minus what's been paid
+    owing = []
+    outstanding = 0
+    started = (
+        Booking.objects.filter(status__in=['active', 'returned'])
+        .select_related('client', 'vehicle')
+        .prefetch_related('payments')
+    )
+    for b in started:
+        if b.balance > 0:
+            owing.append({'booking': b, 'balance': b.balance})
+            outstanding += b.balance
+    owing.sort(key=lambda r: r['balance'], reverse=True)
+    
     context = {
         'total_vehicles': Vehicle.objects.count(),
         'available_count': Vehicle.objects.exclude(id__in=busy_vehicle_ids(now)).count(),
@@ -149,6 +165,9 @@ def admin_dashboard(request):
         'month_name': today.strftime('%B %Y'),
         'vehicle_rows': vehicle_rows,
         'week_bars': week_bars,
+        'outstanding': outstanding,
+        'owing': owing[:6],
+        'owing_count': len(owing),
         'overdue': Booking.objects.filter(
             status='active', expected_return__lt=now
         ).select_related('client', 'vehicle'),
@@ -157,3 +176,20 @@ def admin_dashboard(request):
         ).select_related('client', 'vehicle').order_by('-actual_return')[:5],
     }
     return render(request, 'core/admin_dashboard.html', context)
+
+@role_required(is_employee)
+def record_payment(request):
+    if request.method == 'POST':
+        form = PaymentForm(request.POST)
+        if form.is_valid():
+            payment = form.save(commit=False)
+            payment.recorded_by = request.user
+            payment.save()
+            messages.success(
+                request,
+                f'Payment of KSh {payment.amount:,.0f} recorded for {payment.booking.client}.',
+            )
+            return redirect('employee_dashboard')
+    else:
+        form = PaymentForm(initial={'booking': request.GET.get('booking')})
+    return render(request, 'core/record_payment.html', {'form': form})

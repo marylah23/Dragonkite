@@ -24,5 +24,6 @@ urlpatterns = [
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
     path('after-login/', views.after_login, name='after_login'),
     path('employee/', views.employee_dashboard, name='employee_dashboard'),
+    path('payments/new/', views.record_payment, name='record_payment'),
     path('administrator/', views.admin_dashboard, name='admin_dashboard'),
 ]

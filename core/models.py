@@ -1,6 +1,8 @@
 from django.db import models
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+from django.conf import settings
+from django.db.models import Sum
 import math
 
 
@@ -97,6 +99,14 @@ class Booking(models.Model):
                     f'{timezone.localtime(clash.expected_return):%d %b %H:%M}.'
                 )
 
+    @property
+    def amount_paid(self):
+        return sum(p.amount for p in self.payments.all())
+
+    @property
+    def balance(self):
+        return self.amount - self.amount_paid
+
 
  # owner agreement table
 class OwnerAgreement(models.Model):
@@ -119,3 +129,24 @@ class OwnerAgreement(models.Model):
         if self.basis == 'monthly':
             return self.rate
         return revenue * self.rate / 100
+
+
+# payment table
+class Payment(models.Model):
+    METHOD_CHOICES = [
+        ('mpesa', 'M-Pesa'),
+        ('bank', 'Bank transfer'),
+        ('cash', 'Cash'),
+    ]
+
+    booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name='payments')
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    paid_on = models.DateTimeField(default=timezone.now)
+    method = models.CharField(max_length=20, choices=METHOD_CHOICES, default='mpesa')
+    reference = models.CharField(max_length=50, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
+    )
+
+    def __str__(self):
+        return f"{self.booking.client} - KSh {self.amount}"

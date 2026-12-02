@@ -402,3 +402,40 @@ button.logout {
 }
 
 button.logout:hover { color: #fff; }
+
+
+/* ---------- Forms ---------- */
+.form-page { max-width: 560px; margin: 0 auto; padding: 32px 16px; }
+.back { display: inline-block; margin-bottom: 16px; font-size: 14px; color: #AFC2FF; text-decoration: none; }
+.form-panel h2 { margin-bottom: 18px; }
+.field { margin-bottom: 16px; }
+.field label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+
+.field input,
+.field select {
+  width: 100%;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid #5B6690;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: 16px 'Inter', sans-serif;
+}
+
+.field input:focus,
+.field select:focus { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.errorlist { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; color: #FCA5A5; }
+
+.btn {
+  width: 100%;
+  height: 48px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--gold);
+  color: var(--navy);
+  font: 600 16px 'Inter', sans-serif;
+  cursor: pointer;
+}
