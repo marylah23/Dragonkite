@@ -7,6 +7,7 @@ from django.db.models import F, Q
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.contrib import messages
+from .forms import PaymentForm, ReturnForm
 
 from .models import Booking, Vehicle
 from .forms import PaymentForm
@@ -193,3 +194,29 @@ def record_payment(request):
     else:
         form = PaymentForm(initial={'booking': request.GET.get('booking')})
     return render(request, 'core/record_payment.html', {'form': form})
+
+
+@role_required(is_employee)
+def record_return(request):
+    if request.method == 'POST':
+        form = ReturnForm(request.POST)
+        if form.is_valid():
+            booking = form.cleaned_data['booking']
+            booking.actual_return = form.cleaned_data['actual_return']
+            booking.return_notes = form.cleaned_data['condition_notes']
+            booking.status = 'returned'
+            booking.save()
+            if booking.returned_late:
+                messages.warning(
+                    request,
+                    f'{booking.vehicle} returned LATE by {booking.client}. Balance: KSh {booking.balance:,.0f}.',
+                )
+            else:
+                messages.success(
+                    request,
+                    f'{booking.vehicle} returned by {booking.client}. Balance: KSh {booking.balance:,.0f}.',
+                )
+            return redirect('employee_dashboard')
+    else:
+        form = ReturnForm()
+    return render(request, 'core/record_return.html', {'form': form})

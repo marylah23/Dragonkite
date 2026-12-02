@@ -181,10 +181,10 @@
             <h2>Overdue and late returns</h2>
             <ul class="reminders">
               {% for b in overdue %}
-              <li>{{ b.client.full_name }} · {{ b.vehicle.registration_number }} · due {{ b.expected_return|date:"j M, g:i A" }} <span class="badge late">Overdue</span></li>
+              <li>{{ b.client.full_name }} · {{ b.vehicle.registration_number }} · due {{ b.expected_return|date:"j M, g:i A" }} <span class="badge late">Overdue · {{ b.overdue_text }}</span></li>
               {% endfor %}
               {% for b in late_returns %}
-              <li>{{ b.client.full_name }} · {{ b.vehicle.registration_number }} · returned {{ b.actual_return|date:"j M, g:i A" }} <span class="badge warn">Late</span></li>
+              <li>{{ b.client.full_name }} · {{ b.vehicle.registration_number }} · returned {{ b.actual_return|date:"j M, g:i A" }} <span class="badge warn">Late · {{ b.late_text }}</span></li>
               {% empty %}
                 {% if not overdue %}<li>No overdue or late returns.</li>{% endif %}
               {% endfor %}

@@ -439,3 +439,16 @@ button.logout:hover { color: #fff; }
   font: 600 16px 'Inter', sans-serif;
   cursor: pointer;
 }
+
+
+.field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #5B6690;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: 16px 'Inter', sans-serif;
+}
+
+.field small { display: block; margin-top: 6px; font-size: 13px; color: var(--ink); }

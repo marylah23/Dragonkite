@@ -131,7 +131,7 @@
         <section class="panel">
           <h2>Upcoming returns</h2>
           <table>
-            <tr><th>Client</th><th>Vehicle</th><th>Collection</th><th class="num">Balance</th><th>Status</th></tr>
+            <tr><th>Client</th><th>Vehicle</th><th>Expected return</th><th>Status</th></tr>
             {% for booking in upcoming_returns %}
             <tr>
               <td>{{ booking.client.full_name }}</td>
@@ -139,7 +139,7 @@
               <td>{{ booking.expected_return|date:"D j M, g:i A" }}</td>
               <td>
                 {% if booking.expected_return < now %}
-                  <span class="badge late">Overdue</span>
+                  <span class="badge late">Overdue{% if booking.overdue_text %} · {{ booking.overdue_text }}{% endif %}</span>
                 {% else %}
                   <span class="badge info">Scheduled</span>
                 {% endif %}
@@ -151,26 +151,30 @@
           </table>
         </section>
 
-         <section class="panel wide">
+        <section class="panel wide">
           <h2>Recent bookings</h2>
           <table>
-            <tr><th>Client</th><th>Vehicle</th><th>Collection</th><th class="num">Balance</th><th>Status</th></tr>
+            <tr><th>Client</th><th>Vehicle</th><th>Collection</th><th>Expected return</th><th>Returned</th><th class="num">Balance</th><th>Status</th></tr>
             {% for booking in recent_bookings %}
             <tr>
               <td>{{ booking.client.full_name }}</td>
               <td>{{ booking.vehicle.make }} {{ booking.vehicle.model_name }}</td>
               <td>{{ booking.collection_date|date:"j M, g:i A" }}</td>
+              <td>{{ booking.expected_return|date:"j M, g:i A" }}</td>
+              <td>{% if booking.actual_return %}{{ booking.actual_return|date:"j M, g:i A" }}{% else %}—{% endif %}</td>
               <td class="num">{% if booking.status == 'active' or booking.status == 'returned' %}{{ booking.balance|floatformat:"0g" }}{% else %}—{% endif %}</td>
               <td>
                 {% if booking.status == 'returned' and booking.returned_late %}
-                  <span class="badge late">Returned late</span>
+                  <span class="badge late">Returned late · {{ booking.late_text }}</span>
+                {% elif booking.overdue_text %}
+                  <span class="badge late">Overdue · {{ booking.overdue_text }}</span>
                 {% else %}
                   <span class="badge {% if booking.status == 'active' %}ok{% elif booking.status == 'reserved' %}info{% elif booking.status == 'returned' %}ok{% else %}late{% endif %}">{{ booking.get_status_display }}</span>
                 {% endif %}
               </td>
             </tr>
             {% empty %}
-            <tr><td colspan="5">No bookings yet.</td></tr>
+            <tr><td colspan="7">No bookings yet.</td></tr>
             {% endfor %}
           </table>
         </section>
@@ -182,11 +186,11 @@
               <a href="#"><i><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#F5B335" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-5 3-7 7-7s7 2 7 7M19 7v6M16 10h6"/></svg></i>Register client</a>
               <a href="#"><i><svg width="34" height="15" viewBox="0 0 360 150" fill="#F5B335" aria-hidden="true"><use href="#car"/></svg></i>New booking</a>
               <a href="{% url 'record_payment' %}"><i><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#F5B335" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg></i>Record payment</a>
-              <a href="#"><i><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#F5B335" stroke-width="2" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 13l2 2 4-4"/></svg></i>Record return</a>
+              <a href="{% url 'record_return' %}"><i><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#F5B335" stroke-width="2" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 13l2 2 4-4"/></svg></i>Record return</a>
             </div>
           </section>
 
-          <div class="note access">
+          <div class="note {% if message.tags == 'warning' %}tip{% else %}access{% endif %}">{{ message }}</div>
             <b>Your access level: Employee</b>
             You can manage daily operations and view operational information.
           </div>

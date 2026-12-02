@@ -5,6 +5,20 @@ from django.conf import settings
 from django.db.models import Sum
 import math
 
+def format_duration(delta):
+    """Turn a time difference into text like '2 days 3 hrs' or '45 min'."""
+    minutes = int(delta.total_seconds() // 60)
+    days, rest = divmod(minutes, 1440)
+    hours, mins = divmod(rest, 60)
+    parts = []
+    if days:
+        parts.append(f"{days} day{'s' if days != 1 else ''}")
+    if hours:
+        parts.append(f"{hours} hr{'s' if hours != 1 else ''}")
+    if not days and mins:
+        parts.append(f"{mins} min")
+    return ' '.join(parts) or 'under a minute'
+
 
 # owner table
 class Owner(models.Model):
@@ -54,6 +68,7 @@ class Booking(models.Model):
     actual_return = models.DateTimeField(null=True, blank=True)
     daily_rate = models.DecimalField(max_digits=10, decimal_places=2)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='reserved')
+    return_notes = models.TextField(blank=True)
 
     def __str__(self):
         return f"{self.client} - {self.vehicle}"
@@ -64,6 +79,19 @@ class Booking(models.Model):
             self.actual_return is not None
             and self.actual_return > self.expected_return
         )
+
+    @property
+    def late_text(self):
+        if not self.returned_late:
+            return ''
+        return format_duration(self.actual_return - self.expected_return)
+
+    @property
+    def overdue_text(self):
+        now = timezone.now()
+        if self.status == 'active' and self.actual_return is None and now > self.expected_return:
+            return format_duration(now - self.expected_return)
+        return ''
 
     @property
     def days(self):

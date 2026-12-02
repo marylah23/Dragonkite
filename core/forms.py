@@ -38,3 +38,37 @@ class PaymentForm(forms.ModelForm):
                 f'This is more than the balance of KSh {booking.balance:,.0f}.'
             )
         return cleaned
+
+
+class ReturnForm(forms.Form):
+    booking = forms.ModelChoiceField(queryset=Booking.objects.none())
+    actual_return = forms.DateTimeField(
+        label='Returned on',
+        initial=lambda: timezone.localtime().strftime('%Y-%m-%d %H:%M'),
+        help_text='Format: 2026-12-02 14:30',
+    )
+    condition_notes = forms.CharField(
+        label='Vehicle condition / damage notes',
+        widget=forms.Textarea(attrs={'rows': 3}),
+        required=False,
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['booking'].queryset = (
+            Booking.objects.filter(status='active')
+            .select_related('client', 'vehicle')
+            .order_by('expected_return')
+        )
+        self.fields['booking'].label_from_instance = lambda b: (
+            f"{b.client} · {b.vehicle} · due "
+            f"{timezone.localtime(b.expected_return):%d %b %H:%M}"
+        )
+
+    def clean(self):
+        cleaned = super().clean()
+        booking = cleaned.get('booking')
+        returned = cleaned.get('actual_return')
+        if booking and returned and returned <= booking.collection_date:
+            raise forms.ValidationError('The return must be after the collection date.')
+        return cleaned
