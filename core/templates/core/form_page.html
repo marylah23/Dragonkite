@@ -11,7 +11,7 @@
 </head>
 <body>
   <div class="form-page">
-    <a class="back" href="{% url 'employee_dashboard' %}">← Back to dashboard</a>
+    <a class="back" href="{{ back_url|default:'/employee/' }}">← Back to dashboard</a>
 
     {% if messages %}
       {% for message in messages %}

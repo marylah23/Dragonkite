@@ -1,7 +1,7 @@
 from django import forms
 from django.utils import timezone
 
-from .models import Booking, Client, Payment
+from .models import Booking, Client, Expense, Payment
 
 
 class ClientForm(forms.ModelForm):
@@ -117,3 +117,16 @@ class ReturnForm(forms.Form):
         if booking and returned and returned <= booking.collection_date:
             raise forms.ValidationError('The return must be after the collection date.')
         return cleaned
+
+
+    class ExpenseForm(forms.ModelForm):
+    class Meta:
+        model = Expense
+        fields = ['vehicle', 'category', 'amount', 'date', 'description']
+        help_texts = {'date': 'Format: 2026-12-03'}
+
+    def clean_amount(self):
+        amount = self.cleaned_data['amount']
+        if amount <= 0:
+            raise forms.ValidationError('The amount must be more than zero.')
+        return amount

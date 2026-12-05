@@ -29,4 +29,5 @@ urlpatterns = [
     path('clients/new/', views.register_client, name='register_client'),
     path('bookings/new/', views.new_booking, name='new_booking'),
     path('administrator/', views.admin_dashboard, name='admin_dashboard'),
+    path('expenses/new/', views.record_expense, name='record_expense'),
 ]

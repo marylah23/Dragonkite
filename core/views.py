@@ -1,17 +1,16 @@
 from functools import wraps
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.db.models import F, Q
 from django.shortcuts import redirect, render
-from django.utils import timezone
-from django.contrib import messages
 from django.urls import reverse
-from .forms import BookingForm, ClientForm, PaymentForm, ReturnForm
+from django.utils import timezone
 
-from .models import Booking, Vehicle
-from .forms import PaymentForm
+from .forms import BookingForm, ClientForm, ExpenseForm, PaymentForm, ReturnForm
+from .models import Booking, Expense, Vehicle
 
 
 def is_admin(user):
@@ -54,6 +53,7 @@ def after_login(request):
         return redirect('admin_dashboard')
     return redirect('employee_dashboard')
 
+
 @role_required(is_employee)
 def employee_dashboard(request):
     now = timezone.now()
@@ -73,6 +73,7 @@ def employee_dashboard(request):
         'recent_bookings': Booking.objects.select_related('client', 'vehicle').prefetch_related('payments').order_by('-collection_date')[:8],
     }
     return render(request, 'core/employee_dashboard.html', context)
+
 
 @role_required(is_admin)
 def admin_dashboard(request):
@@ -98,37 +99,47 @@ def admin_dashboard(request):
         t['revenue'] += b.amount
         t['days'] += b.days
 
+    # Add up this month's expenses for each vehicle
+    expense_totals = {}
+    for e in Expense.objects.filter(date__year=today.year, date__month=today.month):
+        expense_totals[e.vehicle_id] = expense_totals.get(e.vehicle_id, 0) + e.amount
+    expenses_total = sum(expense_totals.values())
+
     # One row for every vehicle, so a car with a monthly fee shows even with no bookings
     vehicle_rows = []
     owners_due = 0
     missing_agreements = 0
     unassigned_revenue = 0
+    unassigned_expenses = 0
 
     for vehicle in Vehicle.objects.select_related('owner', 'owneragreement'):
         t = totals.get(vehicle.id, {'bookings': 0, 'revenue': 0, 'days': 0})
+        spent = expense_totals.get(vehicle.id, 0)
         agreement = getattr(vehicle, 'owneragreement', None)
 
         owner_due = None
-        profit = None
+        net = None
 
         if agreement:
             owner_due = agreement.amount_due(t['revenue'], t['days'])
-            profit = t['revenue'] - owner_due
+            net = t['revenue'] - owner_due - spent
             owners_due += owner_due
         else:
             missing_agreements += 1
             unassigned_revenue += t['revenue']
+            unassigned_expenses += spent
 
         vehicle_rows.append({
             'vehicle': vehicle,
             'bookings': t['bookings'],
             'revenue': t['revenue'],
             'owner_due': owner_due,
-            'profit': profit,
+            'expenses': spent,
+            'net': net,
         })
 
     vehicle_rows.sort(key=lambda r: r['revenue'], reverse=True)
-    profit_before_expenses = sum(r['profit'] for r in vehicle_rows if r['profit'] is not None)
+    net_profit = sum(r['net'] for r in vehicle_rows if r['net'] is not None)
 
     # Revenue for each week of the month (days 1-7, 8-14, 15-21, 22 onwards)
     weeks = [0, 0, 0, 0]
@@ -154,22 +165,25 @@ def admin_dashboard(request):
             owing.append({'booking': b, 'balance': b.balance})
             outstanding += b.balance
     owing.sort(key=lambda r: r['balance'], reverse=True)
-    
+
     context = {
         'total_vehicles': Vehicle.objects.count(),
         'available_count': Vehicle.objects.exclude(id__in=busy_vehicle_ids(now)).count(),
         'leased_count': Vehicle.objects.filter(booking__status='active').distinct().count(),
         'revenue': revenue,
         'owners_due': owners_due,
-        'profit_before_expenses': profit_before_expenses,
+        'expenses_total': expenses_total,
+        'net_profit': net_profit,
         'missing_agreements': missing_agreements,
         'unassigned_revenue': unassigned_revenue,
-        'month_name': today.strftime('%B %Y'),
-        'vehicle_rows': vehicle_rows,
-        'week_bars': week_bars,
+        'unassigned_expenses': unassigned_expenses,
         'outstanding': outstanding,
         'owing': owing[:6],
         'owing_count': len(owing),
+        'recent_expenses': Expense.objects.select_related('vehicle', 'recorded_by').order_by('-date', '-id')[:5],
+        'month_name': today.strftime('%B %Y'),
+        'vehicle_rows': vehicle_rows,
+        'week_bars': week_bars,
         'overdue': Booking.objects.filter(
             status='active', expected_return__lt=now
         ).select_related('client', 'vehicle'),
@@ -178,6 +192,7 @@ def admin_dashboard(request):
         ).select_related('client', 'vehicle').order_by('-actual_return')[:5],
     }
     return render(request, 'core/admin_dashboard.html', context)
+
 
 @role_required(is_employee)
 def record_payment(request):
@@ -222,6 +237,7 @@ def record_return(request):
         form = ReturnForm()
     return render(request, 'core/record_return.html', {'form': form})
 
+
 @role_required(is_employee)
 def register_client(request):
     if request.method == 'POST':
@@ -261,4 +277,27 @@ def new_booking(request):
         'form': form,
         'title': 'New booking',
         'button': 'Save booking',
+    })
+
+
+@role_required(is_admin)
+def record_expense(request):
+    if request.method == 'POST':
+        form = ExpenseForm(request.POST)
+        if form.is_valid():
+            expense = form.save(commit=False)
+            expense.recorded_by = request.user
+            expense.save()
+            messages.success(
+                request,
+                f'Expense of KSh {expense.amount:,.0f} recorded for {expense.vehicle}.',
+            )
+            return redirect('admin_dashboard')
+    else:
+        form = ExpenseForm()
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': 'Record an expense',
+        'button': 'Save expense',
+        'back_url': reverse('admin_dashboard'),
     })

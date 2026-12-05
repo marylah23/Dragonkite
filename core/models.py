@@ -178,3 +178,25 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"{self.booking.client} - KSh {self.amount}"
+
+
+# expense table
+class Expense(models.Model):
+    CATEGORY_CHOICES = [
+        ('repair', 'Repair'),
+        ('service', 'Service'),
+        ('insurance', 'Insurance'),
+        ('other', 'Other'),
+    ]
+
+    vehicle = models.ForeignKey(Vehicle, on_delete=models.PROTECT, related_name='expenses')
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='repair')
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    date = models.DateField(default=timezone.localdate)
+    description = models.CharField(max_length=200, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
+    )
+
+    def __str__(self):
+        return f"{self.vehicle} - {self.get_category_display()} - KSh {self.amount}"
