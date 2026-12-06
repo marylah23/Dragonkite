@@ -1,7 +1,10 @@
 from functools import wraps
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import SetPasswordForm
+from django.contrib.auth.models import Group
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F, Q
@@ -10,7 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from .forms import BookingForm, ClientForm, ExpenseForm, PaymentForm, ReturnForm
+from .forms import BookingForm, ClientForm, ExpenseForm, PaymentForm, ReturnForm, StaffForm
 from .models import Booking, Client, Expense, Owner, OwnerAgreement, Payment, Vehicle
 
 
@@ -546,4 +549,87 @@ def edit_agreement(request, pk):
         'title': f'Owner agreement: {vehicle} ({vehicle.owner})',
         'button': 'Save agreement',
         'back_url': reverse('owner_list'),
+    })
+
+
+User = get_user_model()
+
+
+def role_of(user):
+    if user.is_superuser:
+        return 'Administrator'
+    names = [g.name for g in user.groups.all()]
+    if 'Administrator' in names:
+        return 'Administrator'
+    if 'Employee' in names:
+        return 'Employee'
+    return 'No role'
+
+
+@role_required(is_admin)
+def staff_list(request):
+    people = [
+        {'user': u, 'role': role_of(u), 'is_me': u.pk == request.user.pk}
+        for u in User.objects.prefetch_related('groups').order_by('-is_active', 'username')
+    ]
+    return render(request, 'core/staff_list.html', {'people': people})
+
+
+@role_required(is_admin)
+def register_staff(request):
+    if request.method == 'POST':
+        form = StaffForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            group, _ = Group.objects.get_or_create(name=form.cleaned_data['role'])
+            user.groups.add(group)
+            messages.success(
+                request,
+                f'{user.get_full_name()} added as {form.cleaned_data["role"]}. Username: {user.username}.',
+            )
+            return redirect('staff_list')
+    else:
+        form = StaffForm()
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': 'Add a staff member',
+        'button': 'Create account',
+        'back_url': reverse('staff_list'),
+    })
+
+
+@role_required(is_admin)
+def toggle_staff(request, pk):
+    person = get_object_or_404(User, pk=pk)
+    if request.method == 'POST':
+        if person.pk == request.user.pk:
+            messages.error(request, 'You cannot deactivate your own account.')
+        elif person.is_superuser:
+            messages.error(request, 'Superuser accounts can only be changed from the Django admin.')
+        else:
+            person.is_active = not person.is_active
+            person.save()
+            state = 'reactivated' if person.is_active else 'deactivated. They can no longer log in'
+            messages.success(request, f'{person.get_full_name() or person.username} {state}.')
+    return redirect('staff_list')
+
+
+@role_required(is_admin)
+def reset_staff_password(request, pk):
+    person = get_object_or_404(User, pk=pk)
+    if request.method == 'POST':
+        form = SetPasswordForm(person, request.POST)
+        if form.is_valid():
+            form.save()
+            if person.pk == request.user.pk:
+                update_session_auth_hash(request, person)
+            messages.success(request, f'Password changed for {person.get_full_name() or person.username}.')
+            return redirect('staff_list')
+    else:
+        form = SetPasswordForm(person)
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Reset password: {person.username}',
+        'button': 'Save new password',
+        'back_url': reverse('staff_list'),
     })

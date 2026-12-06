@@ -1,4 +1,6 @@
 from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import UserCreationForm
 from django.utils import timezone
 
 from .models import Booking, Client, Expense, Payment
@@ -130,3 +132,13 @@ class ExpenseForm(forms.ModelForm):
         if amount <= 0:
             raise forms.ValidationError('The amount must be more than zero.')
         return amount
+
+
+class StaffForm(UserCreationForm):
+    first_name = forms.CharField(max_length=150, label='First name')
+    last_name = forms.CharField(max_length=150, label='Last name')
+    role = forms.ChoiceField(choices=[('Employee', 'Employee'), ('Administrator', 'Administrator')])
+
+    class Meta(UserCreationForm.Meta):
+        model = get_user_model()
+        fields = ('first_name', 'last_name', 'username')

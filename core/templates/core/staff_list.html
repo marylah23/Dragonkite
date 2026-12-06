@@ -1,0 +1,44 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}Staff & access{% endblock %}
+{% block heading %}Staff &amp; access{% endblock %}
+{% block action %}<a class="btn" href="{% url 'register_staff' %}">+ Add staff member</a>{% endblock %}
+
+{% block content %}
+<div class="count">{{ people|length }} account{{ people|length|pluralize }}</div>
+
+<div class="card">
+  <table>
+    <thead>
+      <tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for p in people %}
+      <tr>
+        <td>{{ p.user.get_full_name|default:"—" }}{% if p.is_me %} <span class="muted">(you)</span>{% endif %}</td>
+        <td>{{ p.user.username }}</td>
+        <td>
+          {% if p.role == 'Administrator' %}<span class="badge info">Administrator</span>
+          {% elif p.role == 'Employee' %}<span class="badge ok">Employee</span>
+          {% else %}<span class="badge late">No role</span>{% endif %}
+        </td>
+        <td>{% if p.user.is_active %}<span class="badge ok">Active</span>{% else %}<span class="badge late">Deactivated</span>{% endif %}</td>
+        <td>{{ p.user.last_login|date:"j M, g:i A"|default:"Never" }}</td>
+        <td style="display:flex; gap:10px; align-items:center;">
+          <a class="chip" href="{% url 'reset_staff_password' p.user.pk %}">Reset password</a>
+          {% if not p.is_me and not p.user.is_superuser %}
+          <form method="post" action="{% url 'toggle_staff' p.user.pk %}" style="margin:0;"
+                {% if p.user.is_active %}onsubmit="return confirm('Deactivate this account? They will no longer be able to log in.');"{% endif %}>
+            {% csrf_token %}
+            <button type="submit" class="clear" style="background:none; border:0; cursor:pointer; padding:0;">
+              {% if p.user.is_active %}Deactivate{% else %}Reactivate{% endif %}
+            </button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
