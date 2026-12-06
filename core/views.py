@@ -4,6 +4,8 @@ from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model, update_session_auth_hash
+from django.contrib.auth import views as auth_views
+from django.contrib.messages.views import SuccessMessageMixin
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.models import Group
@@ -13,10 +15,13 @@ from django.db.models import Count, F, Q
 from django.forms import modelform_factory
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 
-from .forms import BookingForm, ClientForm, ExpenseForm, PaymentForm, ReturnForm, StaffForm
+from .forms import (
+    BookingForm, ClientForm, ExpenseForm, PaymentForm, ReturnForm, RoleForm,
+    StaffForm, VehicleForm, VoidPaymentForm,
+)
 from .models import Booking, Client, Expense, Owner, OwnerAgreement, Payment, Vehicle
 
 
@@ -414,7 +419,11 @@ def payment_list(request):
         )
     payments = payments.order_by('-paid_on')[:200]
 
-    return render(request, 'core/payment_list.html', {'payments': payments, 'q': q})
+    return render(request, 'core/payment_list.html', {
+        'payments': payments,
+        'q': q,
+        'is_admin': is_admin(request.user),
+    })
 
 
 @role_required(is_employee)
@@ -475,7 +484,7 @@ def cancel_booking(request, pk):
 
 @role_required(is_admin)
 def register_vehicle(request):
-    VehicleForm = modelform_factory(Vehicle, fields='__all__')
+    
     if request.method == 'POST':
         form = VehicleForm(request.POST)
         if form.is_valid():
@@ -714,7 +723,7 @@ def build_report(first):
 
     # Money actually received in this month, by payment method
     by_method = {}
-    for p in Payment.objects.filter(paid_on__year=year, paid_on__month=month):
+    for p in Payment.objects.filter(paid_on__year=year, paid_on__month=month, voided=False):
         label = p.get_method_display()
         by_method[label] = by_method.get(label, 0) + p.amount
     collected = sum(by_method.values())
@@ -843,3 +852,161 @@ def search(request):
 @role_required(is_employee)
 def help_page(request):
     return render(request, 'core/help.html', {'is_admin': is_admin(request.user)})
+
+
+@role_required(is_admin)
+def edit_vehicle(request, pk):
+    vehicle = get_object_or_404(Vehicle, pk=pk)
+    if request.method == 'POST':
+        form = VehicleForm(request.POST, instance=vehicle)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'{vehicle} updated.')
+            return redirect('vehicle_list')
+    else:
+        form = VehicleForm(instance=vehicle)
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Edit vehicle: {vehicle}',
+        'button': 'Save changes',
+        'back_url': reverse('vehicle_list'),
+    })
+
+
+@role_required(is_admin)
+def edit_owner(request, pk):
+    owner = get_object_or_404(Owner, pk=pk)
+    OwnerForm = modelform_factory(Owner, fields=['full_name', 'phone'])
+    if request.method == 'POST':
+        form = OwnerForm(request.POST, instance=owner)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'{owner} updated.')
+            return redirect('owner_list')
+    else:
+        form = OwnerForm(instance=owner)
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Edit owner: {owner}',
+        'button': 'Save changes',
+        'back_url': reverse('owner_list'),
+    })
+
+
+@role_required(is_admin)
+def expense_list(request):
+    expenses = Expense.objects.select_related('vehicle', 'recorded_by').order_by('-date', '-id')[:200]
+    return render(request, 'core/expense_list.html', {'expenses': expenses})
+
+
+@role_required(is_admin)
+def edit_expense(request, pk):
+    expense = get_object_or_404(Expense, pk=pk)
+    if request.method == 'POST':
+        form = ExpenseForm(request.POST, instance=expense)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Expense updated.')
+            return redirect('expense_list')
+    else:
+        form = ExpenseForm(instance=expense)
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Edit expense: {expense.vehicle}',
+        'button': 'Save changes',
+        'back_url': reverse('expense_list'),
+    })
+
+
+@role_required(is_admin)
+def delete_expense(request, pk):
+    expense = get_object_or_404(Expense, pk=pk)
+    if request.method == 'POST':
+        expense.delete()
+        messages.success(request, 'Expense deleted.')
+    return redirect('expense_list')
+
+
+@role_required(is_admin)
+def void_payment(request, pk):
+    payment = get_object_or_404(
+        Payment.objects.select_related('booking__client', 'booking__vehicle'), pk=pk, voided=False
+    )
+    if request.method == 'POST':
+        form = VoidPaymentForm(request.POST)
+        if form.is_valid():
+            payment.voided = True
+            payment.void_reason = form.cleaned_data['reason']
+            payment.voided_by = request.user
+            payment.voided_at = timezone.now()
+            payment.save()
+            messages.success(
+                request,
+                f'Payment of KSh {payment.amount:,.0f} from {payment.booking.client} voided.',
+            )
+            return redirect('payment_list')
+    else:
+        form = VoidPaymentForm()
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Void payment: KSh {payment.amount:,.0f} · {payment.booking.client}',
+        'button': 'Void this payment',
+        'back_url': reverse('payment_list'),
+    })
+
+
+@role_required(is_admin)
+def cancel_active_booking(request, pk):
+    booking = get_object_or_404(Booking.objects.prefetch_related('payments'), pk=pk, status='active')
+    if request.method == 'POST':
+        booking.status = 'cancelled'
+        booking.save()
+        if booking.amount_paid > 0:
+            messages.warning(
+                request,
+                f'Booking for {booking.client} cancelled. Payments of KSh {booking.amount_paid:,.0f} stay on record. '
+                'If they were taken in error, void them on the Payments page.',
+            )
+        else:
+            messages.success(request, f'Booking for {booking.client} cancelled.')
+    return redirect('booking_list')
+
+
+@role_required(is_admin)
+def change_staff_role(request, pk):
+    person = get_object_or_404(User, pk=pk)
+    if person.pk == request.user.pk or person.is_superuser:
+        messages.error(request, 'You cannot change the role of your own account or of a superuser.')
+        return redirect('staff_list')
+
+    current = role_of(person)
+    if request.method == 'POST':
+        form = RoleForm(request.POST)
+        if form.is_valid():
+            person.groups.remove(*Group.objects.filter(name__in=['Employee', 'Administrator']))
+            group, _ = Group.objects.get_or_create(name=form.cleaned_data['role'])
+            person.groups.add(group)
+            messages.success(
+                request,
+                f'{person.get_full_name() or person.username} is now an {form.cleaned_data["role"]}.',
+            )
+            return redirect('staff_list')
+    else:
+        form = RoleForm(initial={'role': current if current in ('Employee', 'Administrator') else 'Employee'})
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Change role: {person.username}',
+        'button': 'Save role',
+        'back_url': reverse('staff_list'),
+    })
+
+
+class ChangePasswordView(SuccessMessageMixin, auth_views.PasswordChangeView):
+    template_name = 'core/form_page.html'
+    success_url = reverse_lazy('after_login')
+    success_message = 'Your password has been changed.'
+    extra_context = {
+        'title': 'Change my password',
+        'button': 'Save new password',
+        'back_url': reverse_lazy('after_login'),
+    }

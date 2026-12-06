@@ -52,6 +52,7 @@
         <a href="{% url 'reports' %}">Reports</a>
         <a href="{% url 'staff_list' %}">Staff &amp; access</a>
         <a href="{% url 'help_page' %}">Help &amp; Support</a>
+        <a href="{% url 'change_password' %}">Change password</a>
       </nav>
 
       <form class="logout-form" method="post" action="{% url 'logout' %}">
@@ -198,7 +199,7 @@
         </section>
 
         <section class="panel">
-          <h2>Recent expenses</h2>
+          <h2>Recent expenses <a href="{% url 'expense_list' %}" style="font-size:13px; font-weight:400;">View all &amp; edit →</a></h2>
           <table>
             <tr><th>Date</th><th>Vehicle</th><th>Category</th><th class="num">Amount (KSh)</th><th>By</th></tr>
             {% for e in recent_expenses %}

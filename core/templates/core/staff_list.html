@@ -26,6 +26,7 @@
         <td>{{ p.user.last_login|date:"j M, g:i A"|default:"Never" }}</td>
         <td style="display:flex; gap:10px; align-items:center;">
           <a class="chip" href="{% url 'reset_staff_password' p.user.pk %}">Reset password</a>
+          {% if not p.is_me and not p.user.is_superuser %}<a class="chip" href="{% url 'change_staff_role' p.user.pk %}">Change role</a>{% endif %}
           {% if not p.is_me and not p.user.is_superuser %}
           <form method="post" action="{% url 'toggle_staff' p.user.pk %}" style="margin:0;"
                 {% if p.user.is_active %}onsubmit="return confirm('Deactivate this account? They will no longer be able to log in.');"{% endif %}>

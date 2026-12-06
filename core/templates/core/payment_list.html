@@ -17,18 +17,28 @@
   {% if payments %}
   <table>
     <thead>
-      <tr><th>Date</th><th>Client</th><th>Vehicle</th><th class="num">Amount (KSh)</th><th>Method</th><th>Reference</th><th>Recorded by</th></tr>
+      <tr><th>Date</th><th>Client</th><th>Vehicle</th><th class="num">Amount (KSh)</th><th>Method</th><th>Reference</th><th>Recorded by</th><th>Status</th></tr>
     </thead>
     <tbody>
       {% for p in payments %}
-      <tr>
+      <tr {% if p.voided %}style="opacity:0.6;"{% endif %}>
         <td>{{ p.paid_on|date:"j M Y, g:i A" }}</td>
         <td>{{ p.booking.client.full_name }}</td>
         <td>{{ p.booking.vehicle.make }} {{ p.booking.vehicle.model_name }}</td>
-        <td class="num">{{ p.amount|floatformat:"0g" }}</td>
+        <td class="num" {% if p.voided %}style="text-decoration:line-through;"{% endif %}>{{ p.amount|floatformat:"0g" }}</td>
         <td>{{ p.get_method_display }}</td>
         <td>{{ p.reference|default:"—" }}</td>
         <td>{% if p.recorded_by %}{{ p.recorded_by.get_full_name|default:p.recorded_by.username }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>
+          {% if p.voided %}
+            <span class="badge late" title="{{ p.void_reason }}">Voided</span>
+            <span class="muted" style="font-size:12px;">{{ p.void_reason }}{% if p.voided_by %} · {{ p.voided_by.username }}{% endif %}</span>
+          {% elif is_admin %}
+            <a class="chip" href="{% url 'void_payment' p.pk %}">Void</a>
+          {% else %}
+            <span class="muted">—</span>
+          {% endif %}
+        </td>
       </tr>
       {% endfor %}
     </tbody>

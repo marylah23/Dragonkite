@@ -1,0 +1,40 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}Expenses{% endblock %}
+{% block heading %}Expenses{% endblock %}
+{% block action %}<a class="btn" href="{% url 'record_expense' %}">+ Record expense</a>{% endblock %}
+
+{% block content %}
+<div class="count">Showing the latest {{ expenses|length }} expense{{ expenses|length|pluralize }}</div>
+
+<div class="card">
+  {% if expenses %}
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Vehicle</th><th>Category</th><th>Description</th><th class="num">Amount (KSh)</th><th>Recorded by</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for e in expenses %}
+      <tr>
+        <td>{{ e.date|date:"j M Y" }}</td>
+        <td>{{ e.vehicle.registration_number }}</td>
+        <td>{{ e.get_category_display }}</td>
+        <td>{{ e.description|default:"—" }}</td>
+        <td class="num">{{ e.amount|floatformat:"0g" }}</td>
+        <td>{% if e.recorded_by %}{{ e.recorded_by.username }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td style="display:flex; gap:10px; align-items:center;">
+          <a class="chip" href="{% url 'edit_expense' e.pk %}">Edit</a>
+          <form method="post" action="{% url 'delete_expense' e.pk %}" style="margin:0;" onsubmit="return confirm('Delete this expense? This cannot be undone.');">
+            {% csrf_token %}
+            <button type="submit" class="clear" style="background:none; border:0; cursor:pointer; padding:0;">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">No expenses recorded yet.</div>
+  {% endif %}
+</div>
+{% endblock %}

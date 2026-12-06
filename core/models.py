@@ -129,7 +129,7 @@ class Booking(models.Model):
 
     @property
     def amount_paid(self):
-        return sum(p.amount for p in self.payments.all())
+        return sum(p.amount for p in self.payments.all() if not p.voided)
 
     @property
     def balance(self):
@@ -175,6 +175,14 @@ class Payment(models.Model):
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
+
+    voided = models.BooleanField(default=False)
+    void_reason = models.CharField(max_length=200, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='voided_payments',
+    )
+    voided_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.booking.client} - KSh {self.amount}"

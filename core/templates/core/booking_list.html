@@ -32,7 +32,11 @@
     <tbody>
       {% for booking in bookings %}
       <tr>
-        <td>{{ booking.client.full_name }}{% if is_admin and booking.status != 'returned' and booking.status != 'cancelled' %}<br><a class="muted" style="font-size:12px;" href="{% url 'edit_booking' booking.pk %}">Edit</a>{% endif %}</td>
+        <td>{{ booking.client.full_name }}{% if is_admin and booking.status != 'returned' and booking.status != 'cancelled' %}<br><a class="muted" style="font-size:12px;" href="{% url 'edit_booking' booking.pk %}">Edit</a>{% if booking.status == 'active' %}
+          <form method="post" action="{% url 'cancel_active_booking' booking.pk %}" style="display:inline; margin:0;" onsubmit="return confirm('Cancel this active booking? Only do this if it was created by mistake.');">
+            {% csrf_token %}
+            <button type="submit" class="muted" style="background:none; border:0; cursor:pointer; padding:0 0 0 8px; font-size:12px;">Cancel</button>
+          </form>{% endif %}{% endif %}</td>
         <td>{{ booking.vehicle.make }} {{ booking.vehicle.model_name }}<br><span class="muted">{{ booking.vehicle.registration_number }}</span></td>
         <td>{{ booking.collection_date|date:"j M, g:i A" }}</td>
         <td>{{ booking.expected_return|date:"j M, g:i A" }}</td>

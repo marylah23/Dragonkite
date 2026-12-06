@@ -11,7 +11,7 @@
 
 {% block content %}
 {% for entry in owners %}
-<h2>{{ entry.owner.full_name }} <span class="muted" style="font-size:14px; font-weight:400;">· {{ entry.owner.phone }}</span></h2>
+<h2>{{ entry.owner.full_name }} <span class="muted" style="font-size:14px; font-weight:400;">· {{ entry.owner.phone }}</span> <a class="chip" href="{% url 'edit_owner' entry.owner.pk %}">Edit</a></h2>
 <div class="card">
   {% if entry.vehicles %}
   <table>

@@ -29,7 +29,7 @@
     <tbody>
       {% for row in rows %}
       <tr>
-        <td>{{ row.vehicle.make }} {{ row.vehicle.model_name }}</td>
+        <td>{{ row.vehicle.make }} {{ row.vehicle.model_name }}{% if is_admin %}<br><a class="muted" style="font-size:12px;" href="{% url 'edit_vehicle' row.vehicle.pk %}">Edit</a>{% endif %}</td>
         <td>{{ row.vehicle.registration_number }}</td>
         <td>
           {% if row.state == 'available' %}<span class="badge ok">Available</span>

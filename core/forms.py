@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 from django.utils import timezone
 
-from .models import Booking, Client, Expense, Payment
+from .models import Booking, Client, Expense, Payment, Vehicle
 
 
 class ClientForm(forms.ModelForm):
@@ -142,3 +142,27 @@ class StaffForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = get_user_model()
         fields = ('first_name', 'last_name', 'username')
+
+
+class VehicleForm(forms.ModelForm):
+    class Meta:
+        model = Vehicle
+        fields = ['registration_number', 'make', 'model_name', 'owner']
+
+    def clean_registration_number(self):
+        reg = self.cleaned_data['registration_number'].strip().upper()
+        if Vehicle.objects.filter(registration_number__iexact=reg).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError('A vehicle with this registration number already exists.')
+        return reg
+
+
+class RoleForm(forms.Form):
+    role = forms.ChoiceField(choices=[('Employee', 'Employee'), ('Administrator', 'Administrator')])
+
+
+class VoidPaymentForm(forms.Form):
+    reason = forms.CharField(
+        max_length=200,
+        label='Why is this payment being voided?',
+        help_text='For example: wrong amount typed, wrong booking, duplicate entry.',
+    )
