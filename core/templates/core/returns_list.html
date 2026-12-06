@@ -1,0 +1,141 @@
+
+{% extends 'core/list_base.html' %}
+
+{% block title %}Returns & Collection{% endblock %}
+{% block heading %}Returns &amp; Collection{% endblock %}
+{% block action %}
+<a class="btn" href="{% url 'record_return' %}">+ Record return</a>
+{% endblock %}
+
+{% block content %}
+
+<h2>Vehicles out, waiting to be returned</h2>
+<div class="card">
+  {% if to_return %}
+  <table>
+    <thead>
+      <tr>
+        <th>Client</th>
+        <th>Vehicle</th>
+        <th>Collected</th>
+        <th>Expected return</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in to_return %}
+      <tr>
+        <td>{{ b.client.full_name }}</td>
+        <td>
+          {{ b.vehicle.make }} {{ b.vehicle.model_name }}<br>
+          <span class="muted">{{ b.vehicle.registration_number }}</span>
+        </td>
+        <td>{{ b.collection_date|date:"j M, g:i A" }}</td>
+        <td>{{ b.expected_return|date:"D j M, g:i A" }}</td>
+        <td>
+          {% if b.overdue_text %}
+            <span class="badge late">Overdue · {{ b.overdue_text }}</span>
+          {% else %}
+            <span class="badge info">On schedule</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <div class="empty">No vehicles are out right now.</div>
+  {% endif %}
+</div>
+
+<h2>Reserved, waiting to be collected</h2>
+<div class="card">
+  {% if to_collect %}
+  <table>
+    <thead>
+      <tr>
+        <th>Client</th>
+        <th>Vehicle</th>
+        <th>Collection</th>
+        <th>Expected return</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in to_collect %}
+      <tr>
+        <td>{{ b.client.full_name }}</td>
+        <td>
+          {{ b.vehicle.make }} {{ b.vehicle.model_name }}<br>
+          <span class="muted">{{ b.vehicle.registration_number }}</span>
+        </td>
+        <td>{{ b.collection_date|date:"D j M, g:i A" }}</td>
+        <td>{{ b.expected_return|date:"D j M, g:i A" }}</td>
+        <td>
+          {% if b.collection_date < now %}
+            <span class="badge late">Not collected</span>
+          {% else %}
+            <span class="badge info">Upcoming</span>
+          {% endif %}
+        </td>
+        <td style="display:flex; gap:8px; align-items:center;">
+          <a class="btn" style="padding:7px 12px; font-size:13px;"
+             href="{% url 'pick_up_booking' b.pk %}">
+            Mark picked up
+          </a>
+          <form method="post"
+                action="{% url 'cancel_booking' b.pk %}"
+                onsubmit="return confirm('Cancel this reservation?');"
+                style="margin:0;">
+            {% csrf_token %}
+            <button type="submit" class="clear"
+                    style="background:none; border:0; cursor:pointer; padding:0;">
+              Cancel
+            </button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <div class="empty">No reserved bookings.</div>
+  {% endif %}
+</div>
+
+<h2>Recently returned (last 10)</h2>
+<div class="card">
+  {% if recent_returns %}
+  <table>
+    <thead>
+      <tr>
+        <th>Client</th>
+        <th>Vehicle</th>
+        <th>Returned</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in recent_returns %}
+      <tr>
+        <td>{{ b.client.full_name }}</td>
+        <td>{{ b.vehicle.make }} {{ b.vehicle.model_name }}</td>
+        <td>{{ b.actual_return|date:"D j M, g:i A" }}</td>
+        <td>
+          {% if b.returned_late %}
+            <span class="badge late">Returned late · {{ b.late_text }}</span>
+          {% else %}
+            <span class="badge ok">On time</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <div class="empty">No returns recorded yet.</div>
+  {% endif %}
+</div>
+
+{% endblock %}

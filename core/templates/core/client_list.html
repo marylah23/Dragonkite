@@ -1,0 +1,38 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}Clients{% endblock %}
+{% block heading %}Clients{% endblock %}
+{% block action %}<a class="btn" href="{% url 'register_client' %}">+ Register client</a>{% endblock %}
+
+{% block content %}
+<form class="search" method="get">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search by name, phone or ID number">
+  <button class="btn" type="submit">Search</button>
+  {% if q %}<a class="clear" href="{% url 'client_list' %}">Clear</a>{% endif %}
+</form>
+
+<div class="count">{{ clients|length }} client{{ clients|length|pluralize }}{% if q %} matching "{{ q }}"{% endif %}</div>
+
+<div class="card">
+  {% if clients %}
+  <table>
+    <thead>
+      <tr><th>Name</th><th>Phone</th><th>ID number</th><th>Licence number</th><th>Bookings</th></tr>
+    </thead>
+    <tbody>
+      {% for client in clients %}
+      <tr>
+        <td>{{ client.full_name }}</td>
+        <td>{{ client.phone }}</td>
+        <td>{{ client.id_number }}</td>
+        <td>{{ client.driving_licence_number }}</td>
+        <td>{{ client.booking_count }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">No clients found.</div>
+  {% endif %}
+</div>
+{% endblock %}

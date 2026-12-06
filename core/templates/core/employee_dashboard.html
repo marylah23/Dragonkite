@@ -34,7 +34,7 @@
       </div>
 
       <div class="me">
-        <div class="avatar">{{ user.sername|slice:":2"|upper }}</div>
+        <div class="avatar">{{ user.username|slice:":2"|upper }}</div>
         <div>
           <b>{{ user.get_full_name|default:user.username }}</b>
           <small>Employee</small>
@@ -44,11 +44,11 @@
 
       <nav class="nav">
         <a class="active" href="#">Dashboard</a>
-        <a href="#">Clients</a>
-        <a href="#">Vehicles</a>
-        <a href="#">Bookings &amp; Leases</a>
-        <a href="#">Payments</a>
-        <a href="#">Returns &amp; Collection</a>
+        <a href="{% url 'client_list' %}">Clients</a>
+        <a href="{% url 'vehicle_list' %}">Vehicles</a>
+        <a href="{% url 'booking_list' %}">Bookings &amp; Leases</a>
+        <a href="{% url 'payment_list' %}">Payments</a>
+        <a href="{% url 'returns_list' %}">Returns &amp; Collection</a>
         <a href="#">Help &amp; Support</a>
       </nav>
 
@@ -93,19 +93,19 @@
       <section class="stats">
         <div class="stat">
           <div class="icon"><svg width="32" height="14" viewBox="0 0 360 150" fill="#fff" aria-hidden="true"><use href="#car"/></svg></div>
-          <div><strong>{{ total_vehicles }}</strong><small>Total vehicles</small><a href="#">View fleet →</a></div>
+          <div><strong>{{ total_vehicles }}</strong><small>Total vehicles</small><a href="{% url 'vehicle_list' %}">View fleet →</a></div>
         </div>
         <div class="stat">
           <div class="icon gold"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></div>
-          <div><strong>{{ available_count }}</strong><small>Available</small><a href="#">Check availability →</a></div>
+          <div><strong>{{ available_count }}</strong><small>Available</small><a href="{% url 'vehicle_list' %}?status=available">Check availability →</a></div>
         </div>
         <div class="stat">
           <div class="icon"><svg width="32" height="14" viewBox="0 0 360 150" fill="#fff" aria-hidden="true"><use href="#car"/></svg></div>
-          <div><strong>{{ leased_count }}</strong><small>Currently leased</small><a href="#">View leases →</a></div>
+          <div><strong>{{ leased_count }}</strong><small>Currently leased</small><a href="{% url 'booking_list' %}?status=active">View leases →</a></div>
         </div>
         <div class="stat">
           <div class="icon gold"><svg width="26" height="26" viewBox="0 0 24 24" fill="#0F1F4B" aria-hidden="true"><path d="M7 2h2v2h6V2h2v2h3v18H4V4h3zM6 9v11h12V9z"/></svg></div>
-          <div><strong>{{ returns_today }}</strong><small>Returns today</small><a href="#">View schedule →</a></div>
+          <div><strong>{{ returns_today }}</strong><small>Returns today</small><a href="{% url 'returns_list' %}">View schedule →</a></div>
         </div>
       </section>
 
@@ -190,7 +190,7 @@
             </div>
           </section>
 
-          <div class="note {% if message.tags == 'warning' %}tip{% else %}access{% endif %}">{{ message }}</div>
+          <div class="note access">
             <b>Your access level: Employee</b>
             You can manage daily operations and view operational information.
           </div>

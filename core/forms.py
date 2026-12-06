@@ -119,7 +119,7 @@ class ReturnForm(forms.Form):
         return cleaned
 
 
-    class ExpenseForm(forms.ModelForm):
+class ExpenseForm(forms.ModelForm):
     class Meta:
         model = Expense
         fields = ['vehicle', 'category', 'amount', 'date', 'description']

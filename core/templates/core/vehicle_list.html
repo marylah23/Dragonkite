@@ -1,0 +1,48 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}Vehicles{% endblock %}
+{% block heading %}Vehicles{% endblock %}
+
+{% block content %}
+<form class="search" method="get">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search by registration, make or model">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <button class="btn" type="submit">Search</button>
+  {% if q %}<a class="clear" href="?status={{ status }}">Clear</a>{% endif %}
+</form>
+
+<div class="chips">
+  {% for value, label in statuses %}
+  <a class="chip {% if status == value %}on{% endif %}" href="?status={{ value }}{% if q %}&q={{ q|urlencode }}{% endif %}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+<div class="count">{{ rows|length }} vehicle{{ rows|length|pluralize }}</div>
+
+<div class="card">
+  {% if rows %}
+  <table>
+    <thead>
+      <tr><th>Vehicle</th><th>Registration</th><th>Status</th><th>Currently with</th><th>Due back</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.vehicle.make }} {{ row.vehicle.model_name }}</td>
+        <td>{{ row.vehicle.registration_number }}</td>
+        <td>
+          {% if row.state == 'available' %}<span class="badge ok">Available</span>
+          {% elif row.state == 'leased' %}<span class="badge late">Leased</span>
+          {% else %}<span class="badge info">Reserved</span>{% endif %}
+        </td>
+        <td>{% if row.booking %}{{ row.booking.client.full_name }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{% if row.booking %}{{ row.booking.expected_return|date:"D j M, g:i A" }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">No vehicles found.</div>
+  {% endif %}
+</div>
+{% endblock %}

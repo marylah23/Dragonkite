@@ -1,0 +1,26 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}Mark picked up{% endblock %}
+{% block heading %}Mark as picked up{% endblock %}
+
+{% block content %}
+<div class="card" style="padding:24px; max-width:520px;">
+  <p style="margin-top:0;">
+    <b>{{ booking.client.full_name }}</b><br>
+    <span class="muted">{{ booking.vehicle.make }} {{ booking.vehicle.model_name }} · {{ booking.vehicle.registration_number }}</span>
+  </p>
+  <p class="muted" style="font-size:14px;">
+    Reserved pickup: {{ booking.collection_date|date:"D j M, g:i A" }}<br>
+    Expected return: {{ booking.expected_return|date:"D j M, g:i A" }}<br>
+    The rental price stays the same, even when collected late.
+  </p>
+
+  {% if error %}<div class="badge late" style="margin-bottom:14px;">{{ error }}</div>{% endif %}
+
+  <form method="post">
+    {% csrf_token %}
+    <button class="btn" type="submit">Confirm pickup</button>
+    <a class="clear" href="{% url 'returns_list' %}" style="margin-left:12px;">Back</a>
+  </form>
+</div>
+{% endblock %}

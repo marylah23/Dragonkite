@@ -4,13 +4,13 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
-from django.db.models import F, Q
-from django.shortcuts import redirect, render
+from django.db.models import Count, F, Q
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
 from .forms import BookingForm, ClientForm, ExpenseForm, PaymentForm, ReturnForm
-from .models import Booking, Expense, Vehicle
+from .models import Booking, Client, Expense, Payment, Vehicle
 
 
 def is_admin(user):
@@ -256,6 +256,26 @@ def register_client(request):
 
 
 @role_required(is_employee)
+def client_list(request):
+    q = request.GET.get('q', '').strip()
+
+    clients = Client.objects.annotate(booking_count=Count('booking'))
+    if q:
+        clients = clients.filter(
+            Q(full_name__icontains=q)
+            | Q(phone__icontains=q)
+            | Q(id_number__icontains=q)
+        )
+    clients = clients.order_by('full_name')
+
+    return render(request, 'core/client_list.html', {
+        'clients': clients,
+        'q': q,
+    })
+
+
+
+@role_required(is_employee)
 def new_booking(request):
     if request.method == 'POST':
         form = BookingForm(request.POST)
@@ -301,3 +321,144 @@ def record_expense(request):
         'button': 'Save expense',
         'back_url': reverse('admin_dashboard'),
     })
+
+
+@role_required(is_employee)
+def vehicle_list(request):
+    now = timezone.now()
+    q = request.GET.get('q', '').strip()
+    status = request.GET.get('status', '')
+
+    vehicles = Vehicle.objects.all()
+    if q:
+        vehicles = vehicles.filter(
+            Q(registration_number__icontains=q)
+            | Q(make__icontains=q)
+            | Q(model_name__icontains=q)
+        )
+    vehicles = vehicles.order_by('make', 'model_name')
+
+    active_by_vehicle = {
+        b.vehicle_id: b
+        for b in Booking.objects.filter(status='active').select_related('client')
+    }
+    busy_ids = set(busy_vehicle_ids(now))
+
+    rows = []
+    for vehicle in vehicles:
+        booking = active_by_vehicle.get(vehicle.id)
+        if booking:
+            state = 'leased'
+        elif vehicle.id in busy_ids:
+            state = 'reserved'
+        else:
+            state = 'available'
+        if status and status != state:
+            continue
+        rows.append({'vehicle': vehicle, 'state': state, 'booking': booking})
+
+    return render(request, 'core/vehicle_list.html', {
+        'rows': rows,
+        'q': q,
+        'status': status,
+        'statuses': [('', 'All'), ('available', 'Available'), ('leased', 'Leased'), ('reserved', 'Reserved')],
+    })
+
+
+@role_required(is_employee)
+def booking_list(request):
+    q = request.GET.get('q', '').strip()
+    status = request.GET.get('status', '')
+
+    bookings = Booking.objects.select_related('client', 'vehicle').prefetch_related('payments')
+    if status in ('active', 'reserved', 'returned', 'cancelled'):
+        bookings = bookings.filter(status=status)
+    else:
+        status = ''
+    if q:
+        bookings = bookings.filter(
+            Q(client__full_name__icontains=q)
+            | Q(vehicle__registration_number__icontains=q)
+            | Q(vehicle__make__icontains=q)
+            | Q(vehicle__model_name__icontains=q)
+        )
+    bookings = bookings.order_by('-collection_date')
+
+    return render(request, 'core/booking_list.html', {
+        'bookings': bookings,
+        'q': q,
+        'status': status,
+        'statuses': [('', 'All'), ('active', 'Active'), ('reserved', 'Reserved'), ('returned', 'Returned'), ('cancelled', 'Cancelled')],
+    })
+
+
+@role_required(is_employee)
+def payment_list(request):
+    q = request.GET.get('q', '').strip()
+
+    payments = Payment.objects.select_related('booking__client', 'booking__vehicle', 'recorded_by')
+    if q:
+        payments = payments.filter(
+            Q(booking__client__full_name__icontains=q)
+            | Q(booking__vehicle__registration_number__icontains=q)
+            | Q(reference__icontains=q)
+        )
+    payments = payments.order_by('-paid_on')[:200]
+
+    return render(request, 'core/payment_list.html', {'payments': payments, 'q': q})
+
+
+@role_required(is_employee)
+def returns_list(request):
+    to_return = Booking.objects.filter(status='active').select_related('client', 'vehicle').order_by('expected_return')
+    to_collect = Booking.objects.filter(status='reserved').select_related('client', 'vehicle').order_by('collection_date')
+    recent_returns = (
+        Booking.objects.filter(status='returned')
+        .select_related('client', 'vehicle')
+        .order_by('-actual_return')[:10]
+    )
+    return render(request, 'core/returns_list.html', {
+        'now': timezone.now(),
+        'to_return': to_return,
+        'to_collect': to_collect,
+        'recent_returns': recent_returns,
+    })
+
+
+@role_required(is_employee)
+def pick_up_booking(request, pk):
+    booking = get_object_or_404(
+        Booking.objects.select_related('client', 'vehicle'), pk=pk, status='reserved'
+    )
+    error = None
+
+    if request.method == 'POST':
+        if Booking.objects.filter(vehicle=booking.vehicle, status='active').exclude(pk=booking.pk).exists():
+            error = f'{booking.vehicle} is already out on another active booking.'
+        else:
+            booking.status = 'active'
+            booking.save()
+            messages.success(
+                request,
+                f'{booking.client} collected {booking.vehicle}. Booking is now active.',
+            )
+            return redirect('returns_list')
+
+    return render(request, 'core/pick_up.html', {'booking': booking, 'error': error})
+
+
+@role_required(is_employee)
+def cancel_booking(request, pk):
+    booking = get_object_or_404(Booking.objects.prefetch_related('payments'), pk=pk, status='reserved')
+    if request.method == 'POST':
+        booking.status = 'cancelled'
+        booking.save()
+        if booking.amount_paid > 0:
+            messages.warning(
+                request,
+                f'Reservation for {booking.client} cancelled. KSh {booking.amount_paid:,.0f} was already paid '
+                'and is not refundable. The payment stays on record.',
+            )
+        else:
+            messages.success(request, f'Reservation for {booking.client} cancelled.')
+    return redirect('returns_list')
