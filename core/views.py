@@ -393,6 +393,7 @@ def booking_list(request):
     bookings = bookings.order_by('-collection_date')
 
     return render(request, 'core/booking_list.html', {
+        'is_admin': is_admin(request.user),
         'bookings': bookings,
         'q': q,
         'status': status,
@@ -772,3 +773,73 @@ def report_csv(request):
     for o in data['owner_rows']:
         writer.writerow([o['owner'].full_name, o['vehicles'], o['due']])
     return response
+
+
+@role_required(is_employee)
+def edit_client(request, pk):
+    client = get_object_or_404(Client, pk=pk)
+    if request.method == 'POST':
+        form = ClientForm(request.POST, instance=client)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'{client.full_name} updated.')
+            return redirect('client_list')
+    else:
+        form = ClientForm(instance=client)
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Edit client: {client.full_name}',
+        'button': 'Save changes',
+        'back_url': reverse('client_list'),
+    })
+
+
+@role_required(is_admin)
+def edit_booking(request, pk):
+    booking = get_object_or_404(Booking, pk=pk, status__in=['reserved', 'active'])
+    if request.method == 'POST':
+        form = BookingForm(request.POST, instance=booking)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'Booking updated: {booking.client} · {booking.vehicle}.')
+            return redirect('booking_list')
+    else:
+        form = BookingForm(instance=booking)
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Edit booking: {booking.client} · {booking.vehicle}',
+        'button': 'Save changes',
+        'back_url': reverse('booking_list'),
+    })
+
+
+@role_required(is_employee)
+def search(request):
+    q = request.GET.get('q', '').strip()
+    clients = []
+    vehicles = []
+    bookings = []
+    if q:
+        clients = Client.objects.filter(
+            Q(full_name__icontains=q) | Q(phone__icontains=q) | Q(id_number__icontains=q)
+        ).order_by('full_name')[:20]
+        vehicles = Vehicle.objects.filter(
+            Q(registration_number__icontains=q) | Q(make__icontains=q) | Q(model_name__icontains=q)
+        ).order_by('make', 'model_name')[:20]
+        bookings = Booking.objects.select_related('client', 'vehicle').filter(
+            Q(client__full_name__icontains=q)
+            | Q(vehicle__registration_number__icontains=q)
+            | Q(vehicle__make__icontains=q)
+            | Q(vehicle__model_name__icontains=q)
+        ).order_by('-collection_date')[:20]
+    return render(request, 'core/search_results.html', {
+        'q': q,
+        'clients': clients,
+        'vehicles': vehicles,
+        'bookings': bookings,
+    })
+
+
+@role_required(is_employee)
+def help_page(request):
+    return render(request, 'core/help.html', {'is_admin': is_admin(request.user)})

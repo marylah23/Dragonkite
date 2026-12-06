@@ -13,7 +13,7 @@ class ClientForm(forms.ModelForm):
 
     def clean_id_number(self):
         id_number = self.cleaned_data['id_number'].strip()
-        if Client.objects.filter(id_number__iexact=id_number).exists():
+        if Client.objects.filter(id_number__iexact=id_number).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError(
                 'A client with this ID number is already registered. Choose them when creating the booking.'
             )

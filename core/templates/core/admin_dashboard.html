@@ -51,7 +51,7 @@
         <a href="{% url 'owner_list' %}">Owners &amp; contracts</a>
         <a href="{% url 'reports' %}">Reports</a>
         <a href="{% url 'staff_list' %}">Staff &amp; access</a>
-        <a href="#">Help &amp; Support</a>
+        <a href="{% url 'help_page' %}">Help &amp; Support</a>
       </nav>
 
       <form class="logout-form" method="post" action="{% url 'logout' %}">
@@ -65,7 +65,9 @@
 
       <!-- Top bar -->
       <div class="topbar">
-        <input type="search" aria-label="Search" placeholder="Search clients, vehicles or bookings…">
+        <form action="{% url 'search' %}" method="get" style="flex:1; display:flex; margin:0;">
+          <input type="search" name="q" aria-label="Search" placeholder="Search clients, vehicles or bookings…" style="flex:1;">
+        </form>
         <div class="bell">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="#0F1F4B" aria-hidden="true"><path d="M12 22a2 2 0 002-2h-4a2 2 0 002 2zm6-6V11a6 6 0 00-5-5.9V4a1 1 0 00-2 0v1.1A6 6 0 006 11v5l-2 2v1h16v-1z"/></svg>
           <i>{{ overdue|length }}</i>

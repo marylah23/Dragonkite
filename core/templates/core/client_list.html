@@ -22,7 +22,7 @@
     <tbody>
       {% for client in clients %}
       <tr>
-        <td>{{ client.full_name }}</td>
+        <td>{{ client.full_name }}<br><a class="muted" style="font-size:12px;" href="{% url 'edit_client' client.pk %}">Edit</a></td>
         <td>{{ client.phone }}</td>
         <td>{{ client.id_number }}</td>
         <td>{{ client.driving_licence_number }}</td>

@@ -1,0 +1,50 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}Help & Support{% endblock %}
+{% block heading %}Help &amp; Support{% endblock %}
+
+{% block content %}
+<h2>Making a booking</h2>
+<div class="card" style="padding:18px 22px; line-height:1.7;">
+  <ol style="margin:0; padding-left:20px;">
+    <li>If the client is new, click <b>Register client</b> and save. You are taken straight to the booking form.</li>
+    <li>If the client is already registered, open <b>New booking</b> and pick them from the list.</li>
+    <li>Choose the vehicle, the collection date and time, the expected return, and the agreed daily rate.</li>
+    <li>Dates are typed like <b>2026-12-07 14:30</b> (year-month-day, then 24-hour time). The return must be after the collection.</li>
+    <li>If the collection time has already started, the booking is <b>Active</b>. If it is in the future, it is <b>Reserved</b>.</li>
+  </ol>
+</div>
+
+<h2>Reservations</h2>
+<div class="card" style="padding:18px 22px; line-height:1.7;">
+  When a client with a reservation arrives, open <b>Returns &amp; Collection</b> and click <b>Mark picked up</b>. The price does not change if the client collects late. Reservation money is <b>not refunded</b> if a reservation is cancelled.
+</div>
+
+<h2>Payments and returns</h2>
+<div class="card" style="padding:18px 22px; line-height:1.7;">
+  <ul style="margin:0; padding-left:20px;">
+    <li><b>Record payment:</b> pick the booking, enter the amount and method (M-Pesa, bank or cash). You cannot record more than the balance.</li>
+    <li><b>Record return:</b> pick the booking, enter when the car came back and note any damage. Late returns are flagged automatically.</li>
+  </ul>
+</div>
+
+<h2>Fixing a mistake</h2>
+<div class="card" style="padding:18px 22px; line-height:1.7;">
+  <ul style="margin:0; padding-left:20px;">
+    <li><b>Client details</b> (phone, ID, licence): open <b>Clients</b> and click <b>Edit</b> under the name.</li>
+    <li><b>A booking's dates or daily rate:</b> only an administrator can edit these, because they change the money. Ask your administrator.</li>
+  </ul>
+</div>
+
+{% if is_admin %}
+<h2>For administrators</h2>
+<div class="card" style="padding:18px 22px; line-height:1.7;">
+  <ul style="margin:0; padding-left:20px;">
+    <li><b>Register vehicle</b> is on the Vehicles page. Register the owner first under <b>Owners &amp; contracts</b>, then set the owner's payment terms for each car.</li>
+    <li><b>Staff &amp; access:</b> add employees, reset passwords, and deactivate someone who leaves.</li>
+    <li><b>Reports:</b> pick a month to see revenue, owner payouts, expenses and profit, or download it as a CSV for Excel.</li>
+    <li>A car with <b>No agreement</b> is left out of the profit figures until its owner terms are set.</li>
+  </ul>
+</div>
+{% endif %}
+{% endblock %}
