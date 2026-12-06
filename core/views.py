@@ -5,12 +5,13 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F, Q
+from django.forms import modelform_factory
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
 from .forms import BookingForm, ClientForm, ExpenseForm, PaymentForm, ReturnForm
-from .models import Booking, Client, Expense, Payment, Vehicle
+from .models import Booking, Client, Expense, Owner, OwnerAgreement, Payment, Vehicle
 
 
 def is_admin(user):
@@ -206,7 +207,7 @@ def record_payment(request):
                 request,
                 f'Payment of KSh {payment.amount:,.0f} recorded for {payment.booking.client}.',
             )
-            return redirect('employee_dashboard')
+            return redirect('after_login')
     else:
         form = PaymentForm(initial={'booking': request.GET.get('booking')})
     return render(request, 'core/record_payment.html', {'form': form})
@@ -232,7 +233,7 @@ def record_return(request):
                     request,
                     f'{booking.vehicle} returned by {booking.client}. Balance: KSh {booking.balance:,.0f}.',
                 )
-            return redirect('employee_dashboard')
+            return redirect('after_login')
     else:
         form = ReturnForm()
     return render(request, 'core/record_return.html', {'form': form})
@@ -290,7 +291,7 @@ def new_booking(request):
                 request,
                 f'Booking created: {booking.client} · {booking.vehicle} ({booking.get_status_display().lower()}).',
             )
-            return redirect('employee_dashboard')
+            return redirect('after_login')
     else:
         form = BookingForm(initial={'client': request.GET.get('client')})
     return render(request, 'core/form_page.html', {
@@ -358,6 +359,7 @@ def vehicle_list(request):
         rows.append({'vehicle': vehicle, 'state': state, 'booking': booking})
 
     return render(request, 'core/vehicle_list.html', {
+        'is_admin': is_admin(request.user),
         'rows': rows,
         'q': q,
         'status': status,
@@ -462,3 +464,86 @@ def cancel_booking(request, pk):
         else:
             messages.success(request, f'Reservation for {booking.client} cancelled.')
     return redirect('returns_list')
+
+
+@role_required(is_admin)
+def register_vehicle(request):
+    VehicleForm = modelform_factory(Vehicle, fields='__all__')
+    if request.method == 'POST':
+        form = VehicleForm(request.POST)
+        if form.is_valid():
+            vehicle = form.save()
+            messages.success(request, f'{vehicle} registered.')
+            return redirect('vehicle_list')
+    else:
+        form = VehicleForm()
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': 'Register a vehicle',
+        'button': 'Save vehicle',
+        'back_url': reverse('vehicle_list'),
+    })
+
+
+@role_required(is_admin)
+def owner_list(request):
+    vehicles_by_owner = {}
+    for vehicle in Vehicle.objects.select_related('owneragreement').order_by('registration_number'):
+        vehicles_by_owner.setdefault(vehicle.owner_id, []).append({
+            'vehicle': vehicle,
+            'agreement': getattr(vehicle, 'owneragreement', None),
+        })
+
+    owners = [
+        {'owner': owner, 'vehicles': vehicles_by_owner.get(owner.id, [])}
+        for owner in Owner.objects.order_by('full_name')
+    ]
+    return render(request, 'core/owner_list.html', {'owners': owners})
+
+
+@role_required(is_admin)
+def register_owner(request):
+    OwnerForm = modelform_factory(Owner, fields=['full_name', 'phone'])
+    if request.method == 'POST':
+        form = OwnerForm(request.POST)
+        if form.is_valid():
+            owner = form.save()
+            messages.success(request, f'{owner} registered.')
+            return redirect('owner_list')
+    else:
+        form = OwnerForm()
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': 'Register an owner',
+        'button': 'Save owner',
+        'back_url': reverse('owner_list'),
+    })
+
+
+@role_required(is_admin)
+def edit_agreement(request, pk):
+    vehicle = get_object_or_404(Vehicle, pk=pk)
+    agreement = OwnerAgreement.objects.filter(vehicle=vehicle).first()
+
+    AgreementForm = modelform_factory(
+        OwnerAgreement,
+        fields=['basis', 'rate'],
+        labels={'basis': 'How is the owner paid?', 'rate': 'Rate'},
+        help_texts={'rate': 'KSh per day rented, KSh per month, or % of rental income, depending on the choice above'},
+    )
+    if request.method == 'POST':
+        form = AgreementForm(request.POST, instance=agreement)
+        if form.is_valid():
+            saved = form.save(commit=False)
+            saved.vehicle = vehicle
+            saved.save()
+            messages.success(request, f'Agreement saved for {vehicle}.')
+            return redirect('owner_list')
+    else:
+        form = AgreementForm(instance=agreement)
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Owner agreement: {vehicle} ({vehicle.owner})',
+        'button': 'Save agreement',
+        'back_url': reverse('owner_list'),
+    })

@@ -1,0 +1,45 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}Owners & contracts{% endblock %}
+{% block heading %}Owners &amp; contracts{% endblock %}
+{% block action %}
+<div style="display:flex; gap:10px;">
+  <a class="btn" href="{% url 'register_owner' %}">+ Register owner</a>
+  <a class="btn" href="{% url 'register_vehicle' %}">+ Register vehicle</a>
+</div>
+{% endblock %}
+
+{% block content %}
+{% for entry in owners %}
+<h2>{{ entry.owner.full_name }} <span class="muted" style="font-size:14px; font-weight:400;">· {{ entry.owner.phone }}</span></h2>
+<div class="card">
+  {% if entry.vehicles %}
+  <table>
+    <thead><tr><th>Vehicle</th><th>Registration</th><th>Agreement</th><th></th></tr></thead>
+    <tbody>
+      {% for row in entry.vehicles %}
+      <tr>
+        <td>{{ row.vehicle.make }} {{ row.vehicle.model_name }}</td>
+        <td>{{ row.vehicle.registration_number }}</td>
+        <td>
+          {% if row.agreement %}
+            {% if row.agreement.basis == 'per_day' %}KSh {{ row.agreement.rate|floatformat:"0g" }} per day rented
+            {% elif row.agreement.basis == 'monthly' %}KSh {{ row.agreement.rate|floatformat:"0g" }} per month
+            {% else %}{{ row.agreement.rate|floatformat:"-2" }}% of rental income{% endif %}
+          {% else %}
+            <span class="badge late">No agreement</span>
+          {% endif %}
+        </td>
+        <td><a class="chip" href="{% url 'edit_agreement' row.vehicle.pk %}">{% if row.agreement %}Edit terms{% else %}Set terms{% endif %}</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">No vehicles registered for this owner yet.</div>
+  {% endif %}
+</div>
+{% empty %}
+<div class="card"><div class="empty">No owners yet. Click "+ Register owner" to add one.</div></div>
+{% endfor %}
+{% endblock %}

@@ -44,11 +44,11 @@
 
       <nav class="nav">
         <a class="active" href="#">Dashboard</a>
-        <a href="#">Vehicles</a>
-        <a href="#">Clients</a>
-        <a href="#">Bookings &amp; Leases</a>
-        <a href="#">Payments</a>
-        <a href="#">Owners &amp; contracts</a>
+        <a href="{% url 'vehicle_list' %}">Vehicles</a>
+        <a href="{% url 'client_list' %}">Clients</a>
+        <a href="{% url 'booking_list' %}">Bookings &amp; Leases</a>
+        <a href="{% url 'payment_list' %}">Payments</a>
+        <a href="{% url 'owner_list' %}">Owners &amp; contracts</a>
         <a href="#">Reports</a>
         <a href="#">Staff &amp; access</a>
         <a href="#">Help &amp; Support</a>
@@ -95,7 +95,7 @@
       <section class="stats">
         <div class="stat">
           <div class="icon"><svg width="32" height="14" viewBox="0 0 360 150" fill="#fff" aria-hidden="true"><use href="#car"/></svg></div>
-          <div><strong>{{ total_vehicles }}</strong><small>Total vehicles</small><a href="#">{{ available_count }} available · {{ leased_count }} leased →</a></div>
+          <div><strong>{{ total_vehicles }}</strong><small>Total vehicles</small><a href="{% url 'vehicle_list' %}">{{ available_count }} available · {{ leased_count }} leased →</a></div>
         </div>
         <div class="stat">
           <div class="icon gold"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></div>

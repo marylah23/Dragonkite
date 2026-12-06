@@ -2,6 +2,7 @@
 
 {% block title %}Vehicles{% endblock %}
 {% block heading %}Vehicles{% endblock %}
+{% block action %}{% if is_admin %}<a class="btn" href="{% url 'register_vehicle' %}">+ Register vehicle</a>{% endif %}{% endblock %}
 
 {% block content %}
 <form class="search" method="get">
