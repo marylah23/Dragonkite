@@ -303,7 +303,6 @@ td { padding: 10px 6px; border-bottom: 1px solid #EEF1F7; }
 
 /* Small screens */
 @media (max-width: 800px) {
-  .side { display: none; }
   .main { padding: 16px; }
   .panels { grid-template-columns: 1fr; }
   .actions { grid-template-columns: repeat(2, 1fr); }
@@ -452,3 +451,68 @@ button.logout:hover { color: #fff; }
 }
 
 .field small { display: block; margin-top: 6px; font-size: 13px; color: var(--ink); }
+
+
+/* ---------- Mobile layout (keep this at the very end of the file) ---------- */
+@media (max-width: 800px) {
+  .app { flex-direction: column; }
+
+  .side {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    width: 100%;
+    height: auto;
+    padding: 10px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand { margin: 0; font-size: 18px; }
+  .me { display: none; }
+
+  .logout-form { margin: 0 0 0 auto; }
+  button.logout {
+    width: auto;
+    margin: 0;
+    padding: 8px 14px;
+    border: 1px solid #2B4080;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+
+  .nav {
+    order: 3;
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .nav a {
+    flex: none;
+    margin: 0;
+    padding: 10px 14px;
+    white-space: nowrap;
+    font-size: 14px;
+  }
+
+  .nav a.active {
+    border-left: 0;
+    border-bottom: 3px solid var(--gold);
+    border-radius: 8px 8px 0 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .today { display: none; }
+  .hero { padding: 22px 20px; }
+  .hero h2 { font-size: 24px; }
+  .stat strong { font-size: 26px; }
+}
