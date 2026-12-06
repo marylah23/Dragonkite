@@ -235,3 +235,68 @@ body {
 }
 
 .back-link { display: block; margin-top: 16px; text-align: center; font-size: 14px; color: var(--ink); }
+
+
+/* ---------- Landing page: navy theme, matching the dashboards ---------- */
+.page {
+  background: radial-gradient(ellipse at 50% 0%, #1C2F66 0%, #0B1020 55%, #070B18 100%);
+}
+
+.cars svg { fill: #121A33; stroke: #2B4080; }
+
+.emblem { animation: kite-float 4s ease-in-out infinite; }
+
+@keyframes kite-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+.card {
+  background: #141B33;
+  border: 2px solid #27304F;
+  border-radius: 22px;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+
+.card p { color: #A9B3CF; }
+.icon-circle { background: #24397A; }
+
+.card:hover,
+.card:focus-visible {
+  transform: translateY(-4px);
+  border-color: var(--gold);
+  box-shadow: 0 10px 30px rgba(245, 179, 53, 0.25);
+}
+
+.card:active { transform: scale(0.97); }
+
+@media (prefers-reduced-motion: reduce) {
+  .emblem { animation: none; }
+  .card { transition: none; }
+}
+
+/* Phones: keep everything horizontal */
+@media (max-width: 600px) {
+  .page:not(.login-page) { padding: 40px 14px 150px; }
+
+  .content { gap: 22px; }
+
+  .logo { flex-wrap: nowrap; gap: 12px; }
+  .emblem { width: 72px; height: 72px; }
+  .wordmark { font-size: 30px; }
+  .tagline { margin-top: 4px; font-size: 13px; }
+
+  .welcome h1 { font-size: 20px; }
+  .welcome p { font-size: 15px; }
+
+  .choices { flex-wrap: nowrap; gap: 12px; }
+  .card { flex: 1 1 0; min-width: 0; padding: 18px 8px; border-radius: 18px; }
+  .card h2 { font-size: 16px; }
+  .card p { font-size: 13px; }
+  .icon-circle { width: 52px; height: 52px; }
+  .arrow { width: 34px; height: 34px; }
+
+  .cars svg { width: 46vw; height: auto; }
+}
