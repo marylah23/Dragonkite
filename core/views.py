@@ -1,3 +1,5 @@
+import csv
+from datetime import timedelta
 from functools import wraps
 
 from django.contrib import messages
@@ -9,6 +11,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F, Q
 from django.forms import modelform_factory
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -633,3 +636,139 @@ def reset_staff_password(request, pk):
         'button': 'Save new password',
         'back_url': reverse('staff_list'),
     })
+
+
+def parse_month(raw):
+    """Turn '2026-12' into the first day of that month. Anything else gives this month."""
+    today = timezone.localdate()
+    try:
+        year, month = (int(part) for part in raw.split('-'))
+        return today.replace(year=year, month=month, day=1)
+    except ValueError:
+        return today.replace(day=1)
+
+
+def build_report(first):
+    year, month = first.year, first.month
+
+    # Bookings that earn money in this month (by the month the rental started)
+    month_bookings = Booking.objects.filter(
+        status__in=['active', 'returned'],
+        collection_date__year=year,
+        collection_date__month=month,
+    )
+    totals = {}
+    for b in month_bookings:
+        t = totals.setdefault(b.vehicle_id, {'bookings': 0, 'revenue': 0, 'days': 0})
+        t['bookings'] += 1
+        t['revenue'] += b.amount
+        t['days'] += b.days
+    revenue = sum(t['revenue'] for t in totals.values())
+
+    expenses = list(
+        Expense.objects.filter(date__year=year, date__month=month)
+        .select_related('vehicle').order_by('date', 'id')
+    )
+    expense_totals = {}
+    for e in expenses:
+        expense_totals[e.vehicle_id] = expense_totals.get(e.vehicle_id, 0) + e.amount
+    expenses_total = sum(expense_totals.values())
+
+    vehicle_rows = []
+    owners = {}
+    owners_due = 0
+    missing_agreements = 0
+    unassigned_revenue = 0
+    unassigned_expenses = 0
+
+    for vehicle in Vehicle.objects.select_related('owner', 'owneragreement').order_by('registration_number'):
+        t = totals.get(vehicle.id, {'bookings': 0, 'revenue': 0, 'days': 0})
+        spent = expense_totals.get(vehicle.id, 0)
+        agreement = getattr(vehicle, 'owneragreement', None)
+
+        owner_due = None
+        net = None
+        if agreement:
+            owner_due = agreement.amount_due(t['revenue'], t['days'])
+            net = t['revenue'] - owner_due - spent
+            owners_due += owner_due
+            entry = owners.setdefault(vehicle.owner_id, {'owner': vehicle.owner, 'due': 0, 'vehicles': 0})
+            entry['due'] += owner_due
+            entry['vehicles'] += 1
+        else:
+            missing_agreements += 1
+            unassigned_revenue += t['revenue']
+            unassigned_expenses += spent
+
+        vehicle_rows.append({
+            'vehicle': vehicle,
+            'bookings': t['bookings'],
+            'revenue': t['revenue'],
+            'owner_due': owner_due,
+            'expenses': spent,
+            'net': net,
+        })
+
+    net_profit = sum(r['net'] for r in vehicle_rows if r['net'] is not None)
+
+    # Money actually received in this month, by payment method
+    by_method = {}
+    for p in Payment.objects.filter(paid_on__year=year, paid_on__month=month):
+        label = p.get_method_display()
+        by_method[label] = by_method.get(label, 0) + p.amount
+    collected = sum(by_method.values())
+
+    return {
+        'month_name': first.strftime('%B %Y'),
+        'month_value': first.strftime('%Y-%m'),
+        'prev_value': (first - timedelta(days=1)).replace(day=1).strftime('%Y-%m'),
+        'next_value': (first + timedelta(days=32)).replace(day=1).strftime('%Y-%m'),
+        'revenue': revenue,
+        'owners_due': owners_due,
+        'expenses_total': expenses_total,
+        'net_profit': net_profit,
+        'collected': collected,
+        'by_method': sorted(by_method.items()),
+        'vehicle_rows': vehicle_rows,
+        'owner_rows': sorted(owners.values(), key=lambda o: o['owner'].full_name),
+        'expenses': expenses,
+        'missing_agreements': missing_agreements,
+        'unassigned_revenue': unassigned_revenue,
+        'unassigned_expenses': unassigned_expenses,
+    }
+
+
+@role_required(is_admin)
+def reports(request):
+    first = parse_month(request.GET.get('month', ''))
+    return render(request, 'core/reports.html', build_report(first))
+
+
+@role_required(is_admin)
+def report_csv(request):
+    first = parse_month(request.GET.get('month', ''))
+    data = build_report(first)
+
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = f'attachment; filename="report-{data["month_value"]}.csv"'
+    writer = csv.writer(response)
+    writer.writerow(['Vehicle performance', data['month_name']])
+    writer.writerow(['Vehicle', 'Owner', 'Bookings', 'Revenue', 'Owner payment', 'Expenses', 'Profit'])
+    for r in data['vehicle_rows']:
+        v = r['vehicle']
+        writer.writerow([
+            f'{v.registration_number} {v.make} {v.model_name}',
+            v.owner.full_name,
+            r['bookings'],
+            r['revenue'],
+            '' if r['owner_due'] is None else r['owner_due'],
+            r['expenses'],
+            '' if r['net'] is None else r['net'],
+        ])
+    writer.writerow(['Total', '', '', data['revenue'], data['owners_due'], data['expenses_total'], data['net_profit']])
+    writer.writerow([])
+    writer.writerow(['Owner payouts'])
+    writer.writerow(['Owner', 'Vehicles', 'Amount due'])
+    for o in data['owner_rows']:
+        writer.writerow([o['owner'].full_name, o['vehicles'], o['due']])
+    return response

@@ -1,0 +1,125 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}Reports{% endblock %}
+{% block heading %}Reports{% endblock %}
+{% block action %}<a class="btn" href="{% url 'report_csv' %}?month={{ month_value }}">Download CSV</a>{% endblock %}
+
+{% block content %}
+<form class="search" method="get" style="align-items:center;">
+  <a class="chip" href="?month={{ prev_value }}">&larr; Previous</a>
+  <input type="month" name="month" value="{{ month_value }}" style="flex:none; width:200px; padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:14px;">
+  <button class="btn" type="submit">Show</button>
+  <a class="chip" href="?month={{ next_value }}">Next &rarr;</a>
+</form>
+
+<h2 style="margin-top:6px;">{{ month_name }}</h2>
+
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:8px;">
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Rental revenue (KSh)</div><div style="font-size:24px; font-weight:600;">{{ revenue|floatformat:"0g" }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Due to owners (KSh)</div><div style="font-size:24px; font-weight:600;">{{ owners_due|floatformat:"0g" }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Expenses (KSh)</div><div style="font-size:24px; font-weight:600;">{{ expenses_total|floatformat:"0g" }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Net profit (KSh)</div><div style="font-size:24px; font-weight:600;">{{ net_profit|floatformat:"0g" }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Money collected (KSh)</div><div style="font-size:24px; font-weight:600;">{{ collected|floatformat:"0g" }}</div></div>
+</div>
+<p class="muted" style="font-size:13px; margin:0;">Revenue counts rentals that started this month. Money collected counts payments received this month, so the two can differ.</p>
+
+<h2>Vehicle performance</h2>
+<div class="card">
+  <table>
+    <thead>
+      <tr><th>Vehicle</th><th>Owner</th><th class="num">Bookings</th><th class="num">Revenue</th><th class="num">Owner payment</th><th class="num">Expenses</th><th class="num">Profit</th></tr>
+    </thead>
+    <tbody>
+      {% for row in vehicle_rows %}
+      <tr>
+        <td>{{ row.vehicle.registration_number }} · {{ row.vehicle.make }} {{ row.vehicle.model_name }}</td>
+        <td>{{ row.vehicle.owner.full_name }}</td>
+        <td class="num">{{ row.bookings }}</td>
+        <td class="num">{{ row.revenue|floatformat:"0g" }}</td>
+        {% if row.owner_due is None %}
+        <td class="num">—</td>
+        <td class="num">{{ row.expenses|floatformat:"0g" }}</td>
+        <td class="num"><span class="badge late">No agreement</span></td>
+        {% else %}
+        <td class="num">{{ row.owner_due|floatformat:"0g" }}</td>
+        <td class="num">{{ row.expenses|floatformat:"0g" }}</td>
+        <td class="num"><b>{{ row.net|floatformat:"0g" }}</b></td>
+        {% endif %}
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="muted">No vehicles yet.</td></tr>
+      {% endfor %}
+      <tr>
+        <td colspan="3"><b>Total</b></td>
+        <td class="num"><b>{{ revenue|floatformat:"0g" }}</b></td>
+        <td class="num"><b>{{ owners_due|floatformat:"0g" }}</b></td>
+        <td class="num"><b>{{ expenses_total|floatformat:"0g" }}</b></td>
+        <td class="num"><b>{{ net_profit|floatformat:"0g" }}</b></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+{% if missing_agreements %}
+<p style="margin:12px 0 0; font-size:14px;"><span class="badge late">Check</span> {{ missing_agreements }} vehicle{{ missing_agreements|pluralize }} with no owner agreement. KSh {{ unassigned_revenue|floatformat:"0g" }} of revenue and KSh {{ unassigned_expenses|floatformat:"0g" }} of expenses are left out of the profit figure. Set terms under <a href="{% url 'owner_list' %}" style="color:var(--gold);">Owners &amp; contracts</a>.</p>
+{% endif %}
+<p class="muted" style="font-size:13px; margin:10px 0 0;">Profit = revenue − owner payment − expenses.</p>
+
+<h2>Owner payouts</h2>
+<div class="card">
+  {% if owner_rows %}
+  <table>
+    <thead><tr><th>Owner</th><th class="num">Vehicles</th><th class="num">Amount due (KSh)</th></tr></thead>
+    <tbody>
+      {% for o in owner_rows %}
+      <tr>
+        <td>{{ o.owner.full_name }}</td>
+        <td class="num">{{ o.vehicles }}</td>
+        <td class="num"><b>{{ o.due|floatformat:"0g" }}</b></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">No owner agreements set yet.</div>
+  {% endif %}
+</div>
+
+<h2>Expenses</h2>
+<div class="card">
+  {% if expenses %}
+  <table>
+    <thead><tr><th>Date</th><th>Vehicle</th><th>Category</th><th>Description</th><th class="num">Amount (KSh)</th></tr></thead>
+    <tbody>
+      {% for e in expenses %}
+      <tr>
+        <td>{{ e.date|date:"j M" }}</td>
+        <td>{{ e.vehicle.registration_number }}</td>
+        <td>{{ e.get_category_display }}</td>
+        <td>{{ e.description|default:"—" }}</td>
+        <td class="num">{{ e.amount|floatformat:"0g" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">No expenses recorded this month.</div>
+  {% endif %}
+</div>
+
+<h2>Payments collected, by method</h2>
+<div class="card">
+  {% if by_method %}
+  <table>
+    <thead><tr><th>Method</th><th class="num">Amount (KSh)</th></tr></thead>
+    <tbody>
+      {% for method, amount in by_method %}
+      <tr><td>{{ method }}</td><td class="num">{{ amount|floatformat:"0g" }}</td></tr>
+      {% endfor %}
+      <tr><td><b>Total</b></td><td class="num"><b>{{ collected|floatformat:"0g" }}</b></td></tr>
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">No payments received this month.</div>
+  {% endif %}
+</div>
+{% endblock %}
