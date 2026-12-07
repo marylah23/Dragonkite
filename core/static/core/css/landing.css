@@ -386,3 +386,11 @@ body { background: #0A0A0C; color: #fff; }
   border: 0;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
+
+
+/* ---------- Logo ---------- */
+.logo-img { display: block; width: min(420px, 80vw); height: auto; mix-blend-mode: lighten; }
+
+@media (max-width: 600px) {
+  .logo-img { width: min(300px, 88vw); }
+}

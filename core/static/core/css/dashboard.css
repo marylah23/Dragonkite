@@ -576,3 +576,13 @@ td, .reminders li { border-bottom-color: #EDEEF2; }
   .menu-button { color: #fff; border-color: #2A2D35; background: transparent; }
   button.logout { border: 1px solid #2A2D35; }
 }
+
+
+/* ---------- Logo (keep at the very end of the file) ---------- */
+.brand { margin: 0 0 14px; justify-content: center; }
+.brand-logo { display: block; width: 100%; max-width: 190px; height: auto; mix-blend-mode: lighten; }
+
+@media (max-width: 800px) {
+  .brand { margin: 0; justify-content: flex-start; }
+  .brand-logo { width: auto; height: 46px; max-width: none; }
+}
