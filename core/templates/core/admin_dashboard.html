@@ -170,7 +170,7 @@
           {% if missing_agreements %}
           <p style="margin: 12px 0 0;"><span class="badge warn">Check</span> {{ missing_agreements }} vehicle{{ missing_agreements|pluralize }} with no owner agreement. KSh {{ unassigned_revenue|floatformat:"0g" }} of revenue and KSh {{ unassigned_expenses|floatformat:"0g" }} of expenses are not included in the profit figure.</p>
           {% endif %}
-          <p style="margin: 12px 0 0; font-size: 13px;">Profit = revenue − owner payment − expenses.</p>
+          <p style="margin: 12px 0 0; font-size: 13px;">Profit = revenue − owner payment − expenses + late fees for extra hours (KSh {{ late_fees_total|floatformat:"0g" }}).</p>
         </section>
 
         <section class="panel">

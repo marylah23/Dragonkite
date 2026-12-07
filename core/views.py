@@ -151,7 +151,8 @@ def admin_dashboard(request):
         })
 
     vehicle_rows.sort(key=lambda r: r['revenue'], reverse=True)
-    net_profit = sum(r['net'] for r in vehicle_rows if r['net'] is not None)
+    late_fees_total = sum(b.late_fee for b in month_bookings)
+    net_profit = sum(r['net'] for r in vehicle_rows if r['net'] is not None) + late_fees_total
 
     # Revenue for each week of the month (days 1-7, 8-14, 15-21, 22 onwards)
     weeks = [0, 0, 0, 0]
@@ -194,6 +195,7 @@ def admin_dashboard(request):
         'owing_count': len(owing),
         'recent_expenses': Expense.objects.select_related('vehicle', 'recorded_by').order_by('-date', '-id')[:5],
         'month_name': today.strftime('%B %Y'),
+        'late_fees_total': late_fees_total,
         'vehicle_rows': vehicle_rows,
         'week_bars': week_bars,
         'overdue': Booking.objects.filter(
@@ -232,6 +234,7 @@ def record_return(request):
             booking = form.cleaned_data['booking']
             booking.actual_return = form.cleaned_data['actual_return']
             booking.return_notes = form.cleaned_data['condition_notes']
+            booking.late_fee = form.cleaned_data['late_fee'] or 0
             booking.status = 'returned'
             booking.save()
             if booking.returned_late:
@@ -721,6 +724,23 @@ def build_report(first):
 
     net_profit = sum(r['net'] for r in vehicle_rows if r['net'] is not None)
 
+    # Late fees for extra hours belong to the business, not the owners
+    late_fees_total = sum(b.late_fee for b in month_bookings)
+    net_profit += late_fees_total
+
+    late_rows = [
+        b for b in Booking.objects.filter(
+            status='returned',
+            collection_date__year=year,
+            collection_date__month=month,
+        ).select_related('client', 'vehicle').order_by('-actual_return')
+        if b.returned_late or b.late_fee > 0
+    ]
+    late_day_total = sum(b.late_day_charge for b in late_rows)
+    late_total = late_day_total + late_fees_total
+
+    # Money actually received in this month, by payment method 
+
     # Money actually received in this month, by payment method
     by_method = {}
     for p in Payment.objects.filter(paid_on__year=year, paid_on__month=month, voided=False):
@@ -738,6 +758,10 @@ def build_report(first):
         'expenses_total': expenses_total,
         'net_profit': net_profit,
         'collected': collected,
+        'late_rows': late_rows,
+        'late_total': late_total,
+        'late_day_total': late_day_total,
+        'late_fees_total': late_fees_total,
         'by_method': sorted(by_method.items()),
         'vehicle_rows': vehicle_rows,
         'owner_rows': sorted(owners.values(), key=lambda o: o['owner'].full_name),

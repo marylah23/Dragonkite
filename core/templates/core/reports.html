@@ -20,6 +20,7 @@
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Expenses (KSh)</div><div style="font-size:24px; font-weight:600;">{{ expenses_total|floatformat:"0g" }}</div></div>
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Net profit (KSh)</div><div style="font-size:24px; font-weight:600;">{{ net_profit|floatformat:"0g" }}</div></div>
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Money collected (KSh)</div><div style="font-size:24px; font-weight:600;">{{ collected|floatformat:"0g" }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Late charges (KSh)</div><div style="font-size:24px; font-weight:600;">{{ late_total|floatformat:"0g" }}</div></div>
 </div>
 <p class="muted" style="font-size:13px; margin:0;">Revenue counts rentals that started this month. Money collected counts payments received this month, so the two can differ.</p>
 
@@ -62,7 +63,40 @@
 {% if missing_agreements %}
 <p style="margin:12px 0 0; font-size:14px;"><span class="badge late">Check</span> {{ missing_agreements }} vehicle{{ missing_agreements|pluralize }} with no owner agreement. KSh {{ unassigned_revenue|floatformat:"0g" }} of revenue and KSh {{ unassigned_expenses|floatformat:"0g" }} of expenses are left out of the profit figure. Set terms under <a href="{% url 'owner_list' %}" style="color:var(--gold);">Owners &amp; contracts</a>.</p>
 {% endif %}
-<p class="muted" style="font-size:13px; margin:10px 0 0;">Profit = revenue − owner payment − expenses.</p>
+<p class="muted" style="font-size:13px; margin:10px 0 0;">Profit = revenue − owner payment − expenses + late fees for extra hours (KSh {{ late_fees_total|floatformat:"0g" }}).</p>
+
+<h2>Late returns ({{ late_rows|length }})</h2>
+<div class="card">
+  {% if late_rows %}
+  <table>
+    <thead>
+      <tr><th>Client</th><th>Vehicle</th><th>Expected return</th><th>Returned</th><th>Late by</th><th class="num">Full days late</th><th class="num">Day charge</th><th class="num">Hours fee</th></tr>
+    </thead>
+    <tbody>
+      {% for b in late_rows %}
+      <tr>
+        <td>{{ b.client.full_name }}</td>
+        <td>{{ b.vehicle.registration_number }}</td>
+        <td>{{ b.expected_return|date:"j M, g:i A" }}</td>
+        <td>{{ b.actual_return|date:"j M, g:i A" }}</td>
+        <td>{% if b.returned_late %}{{ b.late_text }}{% else %}—{% endif %}</td>
+        <td class="num">{{ b.late_days }}</td>
+        <td class="num">{{ b.late_day_charge|floatformat:"0g" }}</td>
+        <td class="num">{{ b.late_fee|floatformat:"0g" }}</td>
+      </tr>
+      {% endfor %}
+      <tr>
+        <td colspan="6"><b>Total</b></td>
+        <td class="num"><b>{{ late_day_total|floatformat:"0g" }}</b></td>
+        <td class="num"><b>{{ late_fees_total|floatformat:"0g" }}</b></td>
+      </tr>
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">No late returns this month.</div>
+  {% endif %}
+</div>
+<p class="muted" style="font-size:13px; margin:10px 0 0;">Day charges are already inside the rental revenue and are shared with owners under their terms. Hours fees go to the business only. Late returns are counted in the month the rental started.</p>
 
 <h2>Owner payouts</h2>
 <div class="card">

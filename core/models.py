@@ -71,6 +71,7 @@ class Booking(models.Model):
     return_notes = models.TextField(blank=True)
     destination = models.CharField(max_length=100, blank=True)
     purpose = models.CharField(max_length=200, blank=True)
+    late_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
     def __str__(self):
         return f"{self.client} - {self.vehicle}"
@@ -97,9 +98,24 @@ class Booking(models.Model):
 
     @property
     def days(self):
+        if self.actual_return and self.actual_return > self.expected_return:
+            # Late: the planned days, plus every whole day late
+            planned = max(1, math.ceil((self.expected_return - self.collection_date).total_seconds() / 86400))
+            return planned + self.late_days
         end = self.actual_return or self.expected_return
         seconds = (end - self.collection_date).total_seconds()
         return max(1, math.ceil(seconds / 86400))
+
+    @property
+    def late_days(self):
+        """Whole days late. Lateness of less than a day is not counted here."""
+        if not self.returned_late:
+            return 0
+        return int((self.actual_return - self.expected_return).total_seconds() // 86400)
+
+    @property
+    def late_day_charge(self):
+        return self.late_days * self.daily_rate
 
     @property
     def amount(self):
@@ -135,7 +151,7 @@ class Booking(models.Model):
 
     @property
     def balance(self):
-        return self.amount - self.amount_paid
+        return self.amount + self.late_fee - self.amount_paid
 
 
  # owner agreement table

@@ -102,6 +102,14 @@ class ReturnForm(forms.Form):
         initial=lambda: timezone.localtime().strftime('%Y-%m-%d %H:%M'),
         help_text='Format: 2026-12-02 14:30',
     )
+    late_fee = forms.DecimalField(
+        label='Late fee for extra hours (KSh)',
+        required=False,
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        help_text='Leave empty if none. Full days late are charged automatically at the daily rate, so only enter a fee for the extra hours.',
+    )
     condition_notes = forms.CharField(
         label='Vehicle condition / damage notes',
         widget=forms.Textarea(attrs={'rows': 3}),
