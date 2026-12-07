@@ -509,3 +509,62 @@ button.logout:hover { color: #fff; }
   .stat strong { font-size: 24px; }
   .stat small, .stat a { font-size: 12px; }
 }
+
+
+/* ================= Light theme (keep at the very end of the file) ================= */
+:root {
+  --bg: #F4F6FA;
+  --card: #FFFFFF;
+  --line: #D5DBEC;
+  --ink: #4A5370;
+  --text: #0F1F4B;
+  color-scheme: light;
+}
+
+body { background: var(--bg); color: var(--text); }
+
+/* Sidebar */
+.side { background: #FFFFFF; color: var(--navy); border-right: 1px solid var(--line); }
+.brand b { color: #B87D00; }
+.me { border-top-color: var(--line); border-bottom-color: var(--line); }
+.me small { color: var(--ink); }
+.nav a { color: var(--ink); }
+.nav a:hover { background: #EEF1F7; color: var(--navy); }
+.nav a.active { background: #EEF1F7; color: var(--navy); font-weight: 600; }
+button.logout { color: var(--ink); border-top-color: var(--line); }
+button.logout:hover { color: var(--navy); }
+
+/* Cards, boxes and tables */
+.topbar input, .bell, .stat, .panel { background: var(--card); }
+.bell svg { fill: var(--navy); }
+.stat a { color: var(--navy-light); }
+.icon { background: var(--navy); }
+.icon.gold { background: var(--gold); }
+th { background: #EEF1F7; }
+td { border-bottom-color: #EEF1F7; }
+.reminders li { border-bottom-color: #EEF1F7; }
+.vehicle { background: #F8FAFD; }
+.vehicle svg { fill: var(--navy); }
+.actions a { color: var(--navy); }
+.actions i { background: var(--navy); }
+.tabs .active { background: var(--navy); }
+.bars i { background: var(--navy); }
+
+/* Status badges and notes */
+.ok { background: #DCFCE7; color: #166534; }
+.late { background: #FDE8E8; color: #9B1C1C; }
+.warn { background: #FEF3C7; color: #92400E; }
+.info { background: #E3EAFB; color: var(--navy-light); }
+.note.access { background: #E8F7EE; border-color: #BFE5CC; }
+.note.tip { background: #FFF7E0; border-color: #F5D98B; }
+
+/* Forms */
+.back { color: var(--navy-light); }
+.field input, .field select, .field textarea { border-color: #AEB7D0; }
+.errorlist { color: #B91C1C; }
+
+/* Phone menu on the white sidebar */
+@media (max-width: 800px) {
+  .menu-button { color: var(--navy); border-color: var(--line); background: #FFFFFF; }
+  button.logout { border: 1px solid var(--line); }
+}
