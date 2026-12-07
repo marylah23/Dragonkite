@@ -23,17 +23,25 @@ class ClientForm(forms.ModelForm):
 class BookingForm(forms.ModelForm):
     class Meta:
         model = Booking
-        fields = ['client', 'vehicle', 'collection_date', 'expected_return', 'daily_rate']
+        fields = ['client', 'vehicle', 'collection_date', 'expected_return', 'daily_rate', 'destination', 'purpose']
+        labels = {
+            'destination': 'Where is the client going?',
+            'purpose': 'What will they be doing?',
+        }
         help_texts = {
             'collection_date': 'Format: 2026-12-02 14:30',
             'expected_return': 'Format: 2026-12-05 12:00',
             'daily_rate': 'KSh per day, agreed with this client',
+            'destination': 'Town or place, for example Mombasa',
+            'purpose': 'For example: wedding, business trip, safari, airport transfer',
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['collection_date'].initial = timezone.localtime().strftime('%Y-%m-%d %H:%M')
         self.fields['client'].queryset = Client.objects.order_by('full_name')
+        self.fields['destination'].required = True
+        self.fields['purpose'].required = True
 
         # Latest end date of any reserved or active booking, for each vehicle
         latest_end = {}
