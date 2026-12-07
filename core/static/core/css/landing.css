@@ -300,3 +300,50 @@ body {
 
   .cars svg { width: 46vw; height: auto; }
 }
+
+
+/* ---------- Light theme for the landing and login pages (keep at the very end) ---------- */
+body { background: #F4F6FA; color: var(--navy); }
+
+.page {
+  background: radial-gradient(ellipse at 50% 0%, #FFFFFF 0%, #F4F6FA 60%, #E8ECF5 100%);
+}
+
+/* Logo text */
+.wordmark { color: var(--navy); }
+.wordmark span { color: #B87D00; }
+.tagline { color: var(--navy); }
+
+/* Welcome text */
+.welcome h1 { color: var(--navy); }
+.welcome p { color: var(--ink); }
+
+/* Cars along the bottom */
+.cars svg { fill: #E6EAF4; stroke: #C5CCE0; }
+
+/* The two login cards */
+.card {
+  background: #FFFFFF;
+  border: 2px solid var(--line);
+  color: var(--navy);
+  box-shadow: 0 8px 24px rgba(15, 31, 75, 0.10);
+}
+
+.card p { color: var(--ink); }
+.icon-circle { background: var(--navy); }
+
+.card:hover,
+.card:focus-visible {
+  border-color: var(--gold);
+  box-shadow: 0 10px 30px rgba(245, 179, 53, 0.30);
+}
+
+.footer { color: var(--ink); }
+
+/* Login page */
+.login-brand { color: var(--navy); }
+.login-brand b { color: #B87D00; }
+.login-card {
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(15, 31, 75, 0.12);
+}
