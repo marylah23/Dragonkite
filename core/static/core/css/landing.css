@@ -347,3 +347,42 @@ body { background: #F4F6FA; color: var(--navy); }
   border: 1px solid var(--line);
   box-shadow: 0 10px 30px rgba(15, 31, 75, 0.12);
 }
+
+
+/* ---------- Charcoal & Amber theme for the landing and login pages (keep at the very end) ---------- */
+:root { --navy: #16181D; }
+
+body { background: #0A0A0C; color: #fff; }
+.page { background: radial-gradient(ellipse at 50% 0%, #2A2D35 0%, #111216 55%, #070708 100%); }
+
+.wordmark { color: #fff; }
+.wordmark span { color: var(--gold); }
+.tagline { color: #fff; }
+.welcome h1 { color: #fff; }
+.welcome p { color: #C9CDD8; }
+.cars svg { fill: #15161B; stroke: #34373F; }
+
+.card {
+  background: #16181D;
+  border: 2px solid #2A2D35;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.card p { color: #B9BDC8; }
+.icon-circle { background: #2A2D35; }
+.card:hover,
+.card:focus-visible {
+  border-color: var(--gold);
+  box-shadow: 0 10px 30px rgba(245, 179, 53, 0.25);
+}
+.footer { color: #9AA0AE; }
+
+/* Login page: white card on the dark page */
+.login-brand { color: #fff; }
+.login-brand b { color: var(--gold); }
+.login-card {
+  background: #fff;
+  color: #16181D;
+  border: 0;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
