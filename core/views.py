@@ -801,6 +801,13 @@ def report_csv(request):
         ])
     writer.writerow(['Total', '', '', data['revenue'], data['owners_due'], data['expenses_total'], data['net_profit']])
     writer.writerow([])
+    writer.writerow(['Summary', data['month_name']])
+    writer.writerow(['Rental revenue', data['revenue']])
+    writer.writerow(['Car wash fees', data['car_wash_total']])
+    writer.writerow(['Rental + car wash', data['revenue'] + data['car_wash_total']])
+    writer.writerow(['Late fees for extra hours', data['late_fees_total']])
+    writer.writerow(['Net profit', data['net_profit']])
+    writer.writerow([])
     writer.writerow(['Owner payouts'])
     writer.writerow(['Owner', 'Vehicles', 'Amount due'])
     for o in data['owner_rows']:
