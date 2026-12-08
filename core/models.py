@@ -5,6 +5,9 @@ from django.conf import settings
 from django.db.models import Sum
 import math
 
+CAR_WASH_FEE = 300  # KSh per booking
+
+
 def format_duration(delta):
     """Turn a time difference into text like '2 days 3 hrs' or '45 min'."""
     minutes = int(delta.total_seconds() // 60)
@@ -72,6 +75,7 @@ class Booking(models.Model):
     destination = models.CharField(max_length=100, blank=True)
     purpose = models.CharField(max_length=200, blank=True)
     late_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    car_wash_fee = models.DecimalField(max_digits=10, decimal_places=2, default=CAR_WASH_FEE)
 
     def __str__(self):
         return f"{self.client} - {self.vehicle}"
@@ -151,10 +155,10 @@ class Booking(models.Model):
 
     @property
     def balance(self):
-        return self.amount + self.late_fee - self.amount_paid
+        return self.amount + self.late_fee + self.car_wash_fee - self.amount_paid
 
 
- # owner agreement table
+# owner agreement table
 class OwnerAgreement(models.Model):
     BASIS_CHOICES = [
         ('per_day', 'Fixed amount per day rented'),

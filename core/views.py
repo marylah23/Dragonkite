@@ -152,7 +152,8 @@ def admin_dashboard(request):
 
     vehicle_rows.sort(key=lambda r: r['revenue'], reverse=True)
     late_fees_total = sum(b.late_fee for b in month_bookings)
-    net_profit = sum(r['net'] for r in vehicle_rows if r['net'] is not None) + late_fees_total
+    car_wash_total = sum(b.car_wash_fee for b in month_bookings)
+    net_profit = sum(r['net'] for r in vehicle_rows if r['net'] is not None) + late_fees_total + car_wash_total
 
     # Revenue for each week of the month (days 1-7, 8-14, 15-21, 22 onwards)
     weeks = [0, 0, 0, 0]
@@ -195,6 +196,7 @@ def admin_dashboard(request):
         'owing_count': len(owing),
         'recent_expenses': Expense.objects.select_related('vehicle', 'recorded_by').order_by('-date', '-id')[:5],
         'month_name': today.strftime('%B %Y'),
+        'car_wash_total': car_wash_total,
         'late_fees_total': late_fees_total,
         'vehicle_rows': vehicle_rows,
         'week_bars': week_bars,
@@ -287,7 +289,6 @@ def client_list(request):
         'clients': clients,
         'q': q,
     })
-
 
 
 @role_required(is_employee)
@@ -487,7 +488,6 @@ def cancel_booking(request, pk):
 
 @role_required(is_admin)
 def register_vehicle(request):
-    
     if request.method == 'POST':
         form = VehicleForm(request.POST)
         if form.is_valid():
@@ -724,9 +724,10 @@ def build_report(first):
 
     net_profit = sum(r['net'] for r in vehicle_rows if r['net'] is not None)
 
-    # Late fees for extra hours belong to the business, not the owners
+    # Late fees for extra hours and car wash fees belong to the business, not the owners
     late_fees_total = sum(b.late_fee for b in month_bookings)
-    net_profit += late_fees_total
+    car_wash_total = sum(b.car_wash_fee for b in month_bookings)
+    net_profit += late_fees_total + car_wash_total
 
     late_rows = [
         b for b in Booking.objects.filter(
@@ -738,8 +739,6 @@ def build_report(first):
     ]
     late_day_total = sum(b.late_day_charge for b in late_rows)
     late_total = late_day_total + late_fees_total
-
-    # Money actually received in this month, by payment method 
 
     # Money actually received in this month, by payment method
     by_method = {}
@@ -760,6 +759,7 @@ def build_report(first):
         'collected': collected,
         'late_rows': late_rows,
         'late_total': late_total,
+        'car_wash_total': car_wash_total,
         'late_day_total': late_day_total,
         'late_fees_total': late_fees_total,
         'by_method': sorted(by_method.items()),
