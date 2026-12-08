@@ -16,13 +16,15 @@
 
 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:8px;">
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Rental revenue (KSh)</div><div style="font-size:24px; font-weight:600;">{{ revenue|floatformat:"0g" }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Car wash fees (KSh)</div><div style="font-size:24px; font-weight:600;">{{ car_wash_total|floatformat:"0g" }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Rental + car wash (KSh)</div><div style="font-size:24px; font-weight:600;">{{ revenue|add:car_wash_total|floatformat:"0g" }}</div></div>
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Due to owners (KSh)</div><div style="font-size:24px; font-weight:600;">{{ owners_due|floatformat:"0g" }}</div></div>
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Expenses (KSh)</div><div style="font-size:24px; font-weight:600;">{{ expenses_total|floatformat:"0g" }}</div></div>
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Net profit (KSh)</div><div style="font-size:24px; font-weight:600;">{{ net_profit|floatformat:"0g" }}</div></div>
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Money collected (KSh)</div><div style="font-size:24px; font-weight:600;">{{ collected|floatformat:"0g" }}</div></div>
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Late charges (KSh)</div><div style="font-size:24px; font-weight:600;">{{ late_total|floatformat:"0g" }}</div></div>
 </div>
-<p class="muted" style="font-size:13px; margin:0;">Revenue counts rentals that started this month. Money collected counts payments received this month, so the two can differ.</p>
+<p class="muted" style="font-size:13px; margin:0;">Revenue and car wash fees count rentals that started this month. Money collected counts payments received this month, so the two can differ. Car wash fees go to the business only and are not shared with owners.</p>
 
 <h2>Vehicle performance</h2>
 <div class="card">
@@ -63,7 +65,8 @@
 {% if missing_agreements %}
 <p style="margin:12px 0 0; font-size:14px;"><span class="badge late">Check</span> {{ missing_agreements }} vehicle{{ missing_agreements|pluralize }} with no owner agreement. KSh {{ unassigned_revenue|floatformat:"0g" }} of revenue and KSh {{ unassigned_expenses|floatformat:"0g" }} of expenses are left out of the profit figure. Set terms under <a href="{% url 'owner_list' %}" style="color:var(--gold);">Owners &amp; contracts</a>.</p>
 {% endif %}
-<p class="muted" style="font-size:13px; margin:10px 0 0;">Profit = revenue − owner payment − expenses + late fees for extra hours (KSh {{ late_fees_total|floatformat:"0g" }}).</p>
+<p class="muted" style="font-size:13px; margin:10px 0 0;">Profit = revenue − owner payment − expenses + late fees for extra hours (KSh {{ late_fees_total|floatformat:"0g" }}) + car wash fees (KSh {{ car_wash_total|floatformat:"0g" }}).</p>
+
 
 <h2>Late returns ({{ late_rows|length }})</h2>
 <div class="card">
