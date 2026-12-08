@@ -3,3 +3,4 @@ db.sqlite3
 __pycache__/
 *.pyc
 .env
+backup_before_cleanup.json
