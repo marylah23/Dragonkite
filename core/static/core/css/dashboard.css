@@ -584,5 +584,6 @@ td, .reminders li { border-bottom-color: #EDEEF2; }
 
 @media (max-width: 800px) {
   .brand { margin: 0; justify-content: flex-start; }
-  .brand-logo { width: auto; height: 46px; max-width: none; }
+  .brand-logo { width: auto; height: 72px; max-width: none; }
+  .topbar form { min-width: 0; }
 }
