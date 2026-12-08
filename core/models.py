@@ -42,6 +42,10 @@ class Vehicle(models.Model):
     def __str__(self):
         return self.registration_number
 
+    @property
+    def photo_slug(self):
+        return self.registration_number.strip().lower().replace(' ', '-')
+
 
 # clients table
 class Client(models.Model):
@@ -230,3 +234,6 @@ class Expense(models.Model):
 
     def __str__(self):
         return f"{self.vehicle} - {self.get_category_display()} - KSh {self.amount}"
+
+
+    
