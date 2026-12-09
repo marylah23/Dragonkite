@@ -426,6 +426,7 @@ button.logout:hover { color: #fff; }
 .field { margin-bottom: 16px; }
 .field label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
 
+
 .field input,
 .field select {
   width: 100%;
@@ -631,3 +632,8 @@ td, .reminders li { border-bottom-color: #EDEEF2; }
 }
 
 .vehicle-photo { display: block; width: 100%; height: 100px; object-fit: cover; border-radius: 8px; }
+
+@media (min-width: 801px) {
+  .side { position: fixed; top: 0; left: 0; bottom: 0; height: 100vh; overflow-y: auto; }
+  .main { margin-left: 240px; }
+}
