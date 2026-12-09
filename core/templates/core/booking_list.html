@@ -39,7 +39,7 @@
           </form>{% endif %}{% endif %}</td>
         <td>{{ booking.vehicle.make }} {{ booking.vehicle.model_name }}<br><span class="muted">{{ booking.vehicle.registration_number }}</span></td>
         <td>{% if booking.destination %}{{ booking.destination }}{% else %}<span class="muted">—</span>{% endif %}</td>
-        <td style="white-space:normal; min-width:160px;">{% if booking.purpose %}{{ booking.purpose }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td style="white-space:normal; min-width:0;">{% if booking.purpose %}{{ booking.purpose }}{% else %}<span class="muted">—</span>{% endif %}</td>
         <td>{{ booking.collection_date|date:"j M, g:i A" }}</td>
         <td>{{ booking.expected_return|date:"j M, g:i A" }}</td>
         <td>{% if booking.actual_return %}{{ booking.actual_return|date:"j M, g:i A" }}{% else %}<span class="muted">—</span>{% endif %}</td>

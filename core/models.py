@@ -2,7 +2,10 @@ from django.db import models
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.conf import settings
-from django.db.models import Sum
+from django.core.validators import MinValueValidator
+from django.db.models import F, Q
+from django.db.models.functions import Lower
+from decimal import Decimal
 import math
 
 CAR_WASH_FEE = 300  # KSh per booking
@@ -42,6 +45,13 @@ class Vehicle(models.Model):
     def __str__(self):
         return self.registration_number
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                Lower('registration_number'),
+                name='unique_vehicle_registration_ci',
+            ),
+        ]
     @property
     def photo_slug(self):
         return self.registration_number.strip().lower().replace(' ', '-')
@@ -58,6 +68,14 @@ class Client(models.Model):
     def __str__(self):
         return self.full_name
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                Lower('id_number'),
+                name='unique_client_id_number_ci',
+            ),
+        ]
+
 
 # booking table
 class Booking(models.Model):
@@ -73,13 +91,51 @@ class Booking(models.Model):
     collection_date = models.DateTimeField()
     expected_return = models.DateTimeField()
     actual_return = models.DateTimeField(null=True, blank=True)
-    daily_rate = models.DecimalField(max_digits=10, decimal_places=2)
+    daily_rate = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal('0.01'))],
+    )
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='reserved')
     return_notes = models.TextField(blank=True)
     destination = models.CharField(max_length=100, blank=True)
     purpose = models.CharField(max_length=200, blank=True)
-    late_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    car_wash_fee = models.DecimalField(max_digits=10, decimal_places=2, default=CAR_WASH_FEE)
+    late_fee = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(Decimal('0'))],
+    )
+    car_wash_fee = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=CAR_WASH_FEE,
+        validators=[MinValueValidator(Decimal('0'))],
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(expected_return__gt=F('collection_date')),
+                name='booking_expected_after_collection',
+            ),
+            models.CheckConstraint(
+                condition=Q(daily_rate__gt=0),
+                name='booking_daily_rate_positive',
+            ),
+            models.CheckConstraint(
+                condition=Q(late_fee__gte=0),
+                name='booking_late_fee_nonnegative',
+            ),
+            models.CheckConstraint(
+                condition=Q(car_wash_fee__gte=0),
+                name='booking_car_wash_fee_nonnegative',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['vehicle', 'status', 'collection_date'], name='booking_vehicle_status_idx'),
+            models.Index(fields=['status', 'expected_return'], name='booking_status_return_idx'),
+        ]
 
     def __str__(self):
         return f"{self.client} - {self.vehicle}"
@@ -130,6 +186,8 @@ class Booking(models.Model):
         return self.days * self.daily_rate
 
     def clean(self):
+        from .services import booking_conflicts
+
         if not (self.vehicle_id and self.collection_date and self.expected_return):
             return
 
@@ -137,12 +195,12 @@ class Booking(models.Model):
             raise ValidationError('Expected return must be after the collection date.')
 
         if self.status in ('reserved', 'active'):
-            clashes = Booking.objects.filter(
-                vehicle_id=self.vehicle_id,
-                status__in=['reserved', 'active'],
-                collection_date__lt=self.expected_return,
-                expected_return__gt=self.collection_date,
-            ).exclude(pk=self.pk)
+            clashes = booking_conflicts(
+                self.vehicle_id,
+                self.collection_date,
+                self.expected_return,
+                exclude_pk=self.pk,
+            )
 
             clash = clashes.first()
             if clash:
@@ -155,7 +213,10 @@ class Booking(models.Model):
 
     @property
     def amount_paid(self):
-        return sum(p.amount for p in self.payments.all() if not p.voided)
+        return sum(
+            (p.amount for p in self.payments.all() if not p.voided),
+            Decimal('0'),
+        )
 
     @property
     def balance(self):
@@ -172,7 +233,19 @@ class OwnerAgreement(models.Model):
 
     vehicle = models.OneToOneField(Vehicle, on_delete=models.PROTECT)
     basis = models.CharField(max_length=20, choices=BASIS_CHOICES, default='per_day')
-    rate = models.DecimalField(max_digits=10, decimal_places=2)
+    rate = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal('0.01'))],
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(rate__gt=0),
+                name='owner_agreement_rate_positive',
+            ),
+        ]
 
     def __str__(self):
         return f"{self.vehicle} - {self.get_basis_display()}"
@@ -194,7 +267,11 @@ class Payment(models.Model):
     ]
 
     booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name='payments')
-    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal('0.01'))],
+    )
     paid_on = models.DateTimeField(default=timezone.now)
     method = models.CharField(max_length=20, choices=METHOD_CHOICES, default='mpesa')
     reference = models.CharField(max_length=50, blank=True)
@@ -213,6 +290,18 @@ class Payment(models.Model):
     def __str__(self):
         return f"{self.booking.client} - KSh {self.amount}"
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0),
+                name='payment_amount_positive',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['booking', 'paid_on'], name='payment_booking_paid_idx'),
+            models.Index(fields=['paid_on', 'voided'], name='payment_paid_voided_idx'),
+        ]
+
 
 # expense table
 class Expense(models.Model):
@@ -225,7 +314,11 @@ class Expense(models.Model):
 
     vehicle = models.ForeignKey(Vehicle, on_delete=models.PROTECT, related_name='expenses')
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='repair')
-    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal('0.01'))],
+    )
     date = models.DateField(default=timezone.localdate)
     description = models.CharField(max_length=200, blank=True)
     recorded_by = models.ForeignKey(
@@ -235,5 +328,15 @@ class Expense(models.Model):
     def __str__(self):
         return f"{self.vehicle} - {self.get_category_display()} - KSh {self.amount}"
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0),
+                name='expense_amount_positive',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['vehicle', 'date'], name='expense_vehicle_date_idx'),
+        ]
 
     

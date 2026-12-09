@@ -67,7 +67,7 @@ class PaymentForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['booking'].queryset = (
-            Booking.objects.filter(status__in=['active', 'returned'])
+            Booking.objects.filter(status__in=['reserved', 'active', 'returned'])
             .select_related('client', 'vehicle')
             .prefetch_related('payments')
             .order_by('-collection_date')

@@ -7,6 +7,10 @@
 
 * { box-sizing: border-box; }
 
+html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+img, svg, canvas, video { max-width: 100%; }
+button, input { max-width: 100%; }
+
 body {
   margin: 0;
   font-family: 'Inter', sans-serif;
@@ -197,6 +201,8 @@ body {
   color: var(--navy);
 }
 
+.login-content { width: 100%; max-width: 400px; }
+
 .login-card h1 { margin: 0 0 4px; font: 700 26px 'Space Grotesk', sans-serif; }
 .login-card .sub { margin: 0 0 20px; font-size: 15px; color: var(--ink); }
 .login-card label { display: block; margin: 14px 0 6px; font-size: 14px; font-weight: 600; }
@@ -299,6 +305,20 @@ body {
   .arrow { width: 34px; height: 34px; }
 
   .cars svg { width: 46vw; height: auto; }
+}
+
+@media (max-width: 420px) {
+  .page:not(.login-page) { padding: 28px 12px 125px; }
+  .logo { width: 100%; }
+  .logo-img { width: min(260px, 86vw); }
+  .choices { flex-direction: column; align-items: stretch; gap: 10px; }
+  .card { width: 100%; max-width: none; min-height: 150px; }
+  .welcome p { line-height: 1.4; }
+  .cars svg:nth-child(n + 2) { display: none; }
+  .cars svg { width: 62vw; max-width: 260px; }
+  .login-card { padding: 24px 18px; }
+  .login-brand { font-size: 28px; }
+  .login-content { max-width: 340px; }
 }
 
 

@@ -7,14 +7,14 @@
 {% block content %}
 <form class="search" method="get" style="align-items:center;">
   <a class="chip" href="?month={{ prev_value }}">&larr; Previous</a>
-  <input type="month" name="month" value="{{ month_value }}" style="flex:none; width:200px; padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:14px;">
+  <input class="month-picker" type="month" name="month" value="{{ month_value }}" style="padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:14px;">
   <button class="btn" type="submit">Show</button>
   <a class="chip" href="?month={{ next_value }}">Next &rarr;</a>
 </form>
 
 <h2 style="margin-top:6px;">{{ month_name }}</h2>
 
-<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:8px;">
+<div class="report-stats">
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Rental revenue (KSh)</div><div style="font-size:24px; font-weight:600;">{{ revenue|floatformat:"0g" }}</div></div>
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Car wash fees (KSh)</div><div style="font-size:24px; font-weight:600;">{{ car_wash_total|floatformat:"0g" }}</div></div>
   <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Rental + car wash (KSh)</div><div style="font-size:24px; font-weight:600;">{{ revenue|add:car_wash_total|floatformat:"0g" }}</div></div>

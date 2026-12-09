@@ -9,6 +9,11 @@
 
 * { box-sizing: border-box; }
 
+html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+
+img, svg, canvas, video { max-width: 100%; }
+button, input, select, textarea { max-width: 100%; }
+
 body {
   margin: 0;
   font-family: 'Inter', sans-serif;
@@ -107,6 +112,7 @@ body {
 .main { flex: 1; min-width: 0; padding: 24px 32px; }
 
 .topbar { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+.topbar form { min-width: 0; }
 
 .topbar input {
   flex: 1;
@@ -219,7 +225,7 @@ body {
 /* Panels */
 .panels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
   gap: 16px;
   align-items: start;
 }
@@ -307,6 +313,12 @@ td { padding: 10px 6px; border-bottom: 1px solid #EEF1F7; }
   .panels { grid-template-columns: 1fr; }
   .actions { grid-template-columns: repeat(2, 1fr); }
   .hero svg { display: none; }
+  .topbar { gap: 10px; }
+  .today { display: none; }
+  .stat { min-width: 0; }
+  .panel { min-width: 0; }
+  .panel table { min-width: 620px; }
+  .panel.wide table { min-width: 760px; }
 }
 
 
@@ -499,6 +511,7 @@ button.logout:hover { color: #fff; }
 
 @media (max-width: 600px) {
   .today { display: none; }
+  .main { padding: 12px; }
   .hero { padding: 22px 20px; }
   .hero h2 { font-size: 24px; }
 
@@ -508,6 +521,31 @@ button.logout:hover { color: #fff; }
   .icon { width: 40px; height: 40px; }
   .stat strong { font-size: 24px; }
   .stat small, .stat a { font-size: 12px; }
+  .topbar { flex-wrap: wrap; }
+  .topbar form { flex-basis: calc(100% - 54px) !important; }
+  .bell { margin-left: auto; }
+  .panels { gap: 12px; }
+  .panel { padding: 14px; }
+  .panel h2 { font-size: 16px; }
+  .actions { gap: 8px; }
+  .actions i { width: 48px; height: 48px; }
+  .bars { gap: 6px; }
+  .bar-labels { gap: 6px; }
+  .form-page { width: 100%; padding: 16px 12px; }
+  .form-panel { min-width: 0; }
+  .field input,
+  .field select,
+  .field textarea { min-width: 0; font-size: 16px; }
+}
+
+@media (max-width: 380px) {
+  .stats { grid-template-columns: 1fr; }
+  .actions { grid-template-columns: 1fr 1fr; }
+  .hero { padding: 18px 16px; }
+  .hero h2 { font-size: 21px; }
+  .hero p { font-size: 14px; }
+  .menu-button { padding: 8px 10px; }
+  .brand-logo { max-width: 150px; }
 }
 
 

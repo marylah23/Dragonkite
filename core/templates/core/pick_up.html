@@ -4,7 +4,7 @@
 {% block heading %}Mark as picked up{% endblock %}
 
 {% block content %}
-<div class="card" style="padding:24px; max-width:520px;">
+<div class="card pickup-card">
   <p style="margin-top:0;">
     <b>{{ booking.client.full_name }}</b><br>
     <span class="muted">{{ booking.vehicle.make }} {{ booking.vehicle.model_name }} · {{ booking.vehicle.registration_number }}</span>

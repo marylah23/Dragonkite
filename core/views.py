@@ -11,6 +11,7 @@ from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.models import Group
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Count, F, Q
 from django.forms import modelform_factory
 from django.http import HttpResponse
@@ -23,6 +24,7 @@ from .forms import (
     StaffForm, VehicleForm, VoidPaymentForm,
 )
 from .models import Booking, Client, Expense, Owner, OwnerAgreement, Payment, Vehicle
+from .services import booking_conflicts, busy_vehicle_ids, vehicle_available
 
 
 def is_admin(user):
@@ -45,14 +47,6 @@ def role_required(check):
             return view(request, *args, **kwargs)
         return wrapper
     return decorator
-
-
-def busy_vehicle_ids(now):
-    """Vehicles that are out, or reserved and due to be collected."""
-    return Booking.objects.filter(
-        Q(status='active')
-        | Q(status='reserved', collection_date__lte=now, expected_return__gte=now)
-    ).values_list('vehicle_id', flat=True)
 
 
 def landing(request):
@@ -215,14 +209,27 @@ def record_payment(request):
     if request.method == 'POST':
         form = PaymentForm(request.POST)
         if form.is_valid():
-            payment = form.save(commit=False)
-            payment.recorded_by = request.user
-            payment.save()
-            messages.success(
-                request,
-                f'Payment of KSh {payment.amount:,.0f} recorded for {payment.booking.client}.',
-            )
-            return redirect('after_login')
+            with transaction.atomic():
+                booking = Booking.objects.select_for_update().select_related('client', 'vehicle').get(
+                    pk=form.cleaned_data['booking'].pk
+                )
+                list(booking.payments.select_for_update().filter(voided=False))
+                amount = form.cleaned_data['amount']
+                if amount > booking.balance:
+                    form.add_error(
+                        'amount',
+                        f'This is more than the balance of KSh {booking.balance:,.0f}.',
+                    )
+                else:
+                    payment = form.save(commit=False)
+                    payment.booking = booking
+                    payment.recorded_by = request.user
+                    payment.save()
+                    messages.success(
+                        request,
+                        f'Payment of KSh {payment.amount:,.0f} recorded for {payment.booking.client}.',
+                    )
+                    return redirect('after_login')
     else:
         form = PaymentForm(initial={'booking': request.GET.get('booking')})
     return render(request, 'core/record_payment.html', {'form': form})
@@ -233,23 +240,27 @@ def record_return(request):
     if request.method == 'POST':
         form = ReturnForm(request.POST)
         if form.is_valid():
-            booking = form.cleaned_data['booking']
-            booking.actual_return = form.cleaned_data['actual_return']
-            booking.return_notes = form.cleaned_data['condition_notes']
-            booking.late_fee = form.cleaned_data['late_fee'] or 0
-            booking.status = 'returned'
-            booking.save()
-            if booking.returned_late:
-                messages.warning(
-                    request,
-                    f'{booking.vehicle} returned LATE by {booking.client}. Balance: KSh {booking.balance:,.0f}.',
+            with transaction.atomic():
+                booking = Booking.objects.select_for_update().select_related('client', 'vehicle').get(
+                    pk=form.cleaned_data['booking'].pk,
+                    status='active',
                 )
-            else:
-                messages.success(
-                    request,
-                    f'{booking.vehicle} returned by {booking.client}. Balance: KSh {booking.balance:,.0f}.',
-                )
-            return redirect('after_login')
+                booking.actual_return = form.cleaned_data['actual_return']
+                booking.return_notes = form.cleaned_data['condition_notes']
+                booking.late_fee = form.cleaned_data['late_fee'] or 0
+                booking.status = 'returned'
+                booking.save()
+                if booking.returned_late:
+                    messages.warning(
+                        request,
+                        f'{booking.vehicle} returned LATE by {booking.client}. Balance: KSh {booking.balance:,.0f}.',
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f'{booking.vehicle} returned by {booking.client}. Balance: KSh {booking.balance:,.0f}.',
+                    )
+                return redirect('after_login')
     else:
         form = ReturnForm()
     return render(request, 'core/record_return.html', {'form': form})
@@ -296,17 +307,29 @@ def new_booking(request):
     if request.method == 'POST':
         form = BookingForm(request.POST)
         if form.is_valid():
-            booking = form.save(commit=False)
-            if booking.collection_date <= timezone.now():
-                booking.status = 'active'
-            else:
-                booking.status = 'reserved'
-            booking.save()
-            messages.success(
-                request,
-                f'Booking created: {booking.client} · {booking.vehicle} ({booking.get_status_display().lower()}).',
-            )
-            return redirect('after_login')
+            with transaction.atomic():
+                booking = form.save(commit=False)
+                Vehicle.objects.select_for_update().get(pk=booking.vehicle_id)
+                if not vehicle_available(
+                    booking.vehicle_id,
+                    booking.collection_date,
+                    booking.expected_return,
+                ):
+                    form.add_error(
+                        'vehicle',
+                        'This vehicle already has a reserved or active booking that overlaps these dates.',
+                    )
+                else:
+                    if booking.collection_date <= timezone.now():
+                        booking.status = 'active'
+                    else:
+                        booking.status = 'reserved'
+                    booking.save()
+                    messages.success(
+                        request,
+                        f'Booking created: {booking.client} · {booking.vehicle} ({booking.get_status_display().lower()}).',
+                    )
+                    return redirect('after_login')
     else:
         form = BookingForm(initial={'client': request.GET.get('client')})
     return render(request, 'core/form_page.html', {
@@ -455,16 +478,31 @@ def pick_up_booking(request, pk):
     error = None
 
     if request.method == 'POST':
-        if Booking.objects.filter(vehicle=booking.vehicle, status='active').exclude(pk=booking.pk).exists():
-            error = f'{booking.vehicle} is already out on another active booking.'
-        else:
-            booking.status = 'active'
-            booking.save()
-            messages.success(
-                request,
-                f'{booking.client} collected {booking.vehicle}. Booking is now active.',
+        with transaction.atomic():
+            booking = Booking.objects.select_for_update().select_related('client', 'vehicle').get(
+                pk=pk,
+                status='reserved',
             )
-            return redirect('returns_list')
+            Vehicle.objects.select_for_update().get(pk=booking.vehicle_id)
+            conflict = booking_conflicts(
+                booking.vehicle_id,
+                booking.collection_date,
+                booking.expected_return,
+                exclude_pk=booking.pk,
+            ).exclude(pk=booking.pk).first()
+            if conflict:
+                error = (
+                    f'{booking.vehicle} conflicts with another reserved or active booking '
+                    f'for {conflict.client}.'
+                )
+            else:
+                booking.status = 'active'
+                booking.save()
+                messages.success(
+                    request,
+                    f'{booking.client} collected {booking.vehicle}. Booking is now active.',
+                )
+                return redirect('returns_list')
 
     return render(request, 'core/pick_up.html', {'booking': booking, 'error': error})
 
@@ -473,8 +511,13 @@ def pick_up_booking(request, pk):
 def cancel_booking(request, pk):
     booking = get_object_or_404(Booking.objects.prefetch_related('payments'), pk=pk, status='reserved')
     if request.method == 'POST':
-        booking.status = 'cancelled'
-        booking.save()
+        with transaction.atomic():
+            booking = Booking.objects.select_for_update().prefetch_related('payments').get(
+                pk=pk,
+                status='reserved',
+            )
+            booking.status = 'cancelled'
+            booking.save()
         if booking.amount_paid > 0:
             messages.warning(
                 request,
@@ -840,9 +883,23 @@ def edit_booking(request, pk):
     if request.method == 'POST':
         form = BookingForm(request.POST, instance=booking)
         if form.is_valid():
-            form.save()
-            messages.success(request, f'Booking updated: {booking.client} · {booking.vehicle}.')
-            return redirect('booking_list')
+            with transaction.atomic():
+                locked_booking = Booking.objects.select_for_update().select_related('client', 'vehicle').get(pk=booking.pk)
+                Vehicle.objects.select_for_update().get(pk=form.cleaned_data['vehicle'].pk)
+                if not vehicle_available(
+                    form.cleaned_data['vehicle'].pk,
+                    form.cleaned_data['collection_date'],
+                    form.cleaned_data['expected_return'],
+                    exclude_pk=locked_booking.pk,
+                ):
+                    form.add_error(
+                        'vehicle',
+                        'This vehicle already has a reserved or active booking that overlaps these dates.',
+                    )
+                else:
+                    updated = form.save()
+                    messages.success(request, f'Booking updated: {updated.client} · {updated.vehicle}.')
+                    return redirect('booking_list')
     else:
         form = BookingForm(instance=booking)
     return render(request, 'core/form_page.html', {
@@ -966,16 +1023,20 @@ def void_payment(request, pk):
     if request.method == 'POST':
         form = VoidPaymentForm(request.POST)
         if form.is_valid():
-            payment.voided = True
-            payment.void_reason = form.cleaned_data['reason']
-            payment.voided_by = request.user
-            payment.voided_at = timezone.now()
-            payment.save()
-            messages.success(
-                request,
-                f'Payment of KSh {payment.amount:,.0f} from {payment.booking.client} voided.',
-            )
-            return redirect('payment_list')
+            with transaction.atomic():
+                payment = Payment.objects.select_for_update().select_related(
+                    'booking__client', 'booking__vehicle'
+                ).get(pk=pk, voided=False)
+                payment.voided = True
+                payment.void_reason = form.cleaned_data['reason']
+                payment.voided_by = request.user
+                payment.voided_at = timezone.now()
+                payment.save()
+                messages.success(
+                    request,
+                    f'Payment of KSh {payment.amount:,.0f} from {payment.booking.client} voided.',
+                )
+                return redirect('payment_list')
     else:
         form = VoidPaymentForm()
     return render(request, 'core/form_page.html', {
@@ -990,8 +1051,13 @@ def void_payment(request, pk):
 def cancel_active_booking(request, pk):
     booking = get_object_or_404(Booking.objects.prefetch_related('payments'), pk=pk, status='active')
     if request.method == 'POST':
-        booking.status = 'cancelled'
-        booking.save()
+        with transaction.atomic():
+            booking = Booking.objects.select_for_update().prefetch_related('payments').get(
+                pk=pk,
+                status='active',
+            )
+            booking.status = 'cancelled'
+            booking.save()
         if booking.amount_paid > 0:
             messages.warning(
                 request,

@@ -8,9 +8,14 @@
   <style>
     :root { --navy:#0F1F4B; --gold:#F5B335; --bg:#0a1228; --card:#111c3d; --line:#22305f; --text:#e8ecf7; --muted:#8f9bc0; }
     * { box-sizing: border-box; }
+    html, body { width:100%; max-width:100%; overflow-x:hidden; }
     body { margin:0; background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; }
+    img, svg, canvas, video { max-width:100%; }
+    button, input, select, textarea { max-width:100%; }
     .wrap { max-width:1100px; margin:0 auto; padding:32px 20px; }
     .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px; }
+    .top > div { min-width:0; }
+    .top .action, .top [block="action"] { min-width:0; max-width:100%; }
     h1 { font-family:'Space Grotesk',sans-serif; margin:0; font-size:28px; }
     h2 { font-family:'Space Grotesk',sans-serif; font-size:18px; margin:28px 0 10px; }
     .back { color:var(--muted); text-decoration:none; font-size:14px; }
@@ -20,14 +25,16 @@
     .tabs a:hover { color:var(--text); }
     .tabs a.on { background:var(--navy); color:var(--gold); border-color:var(--gold); }
     .btn { background:var(--gold); color:var(--navy); font-weight:600; padding:10px 18px; border-radius:8px; text-decoration:none; border:0; cursor:pointer; font-size:14px; }
-    .search { display:flex; gap:10px; margin-bottom:14px; }
+    .search { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+    .search input[type=text], .search input[type=month], .search input[type=search] { min-width:0; }
     .search input[type=text] { flex:1; padding:11px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:14px; }
     .search input[type=text]:focus { outline:none; border-color:var(--gold); }
     .clear { color:var(--muted); align-self:center; font-size:14px; text-decoration:none; }
     .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
     .chip { color:var(--muted); text-decoration:none; font-size:13px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); }
     .chip.on { background:var(--gold); color:var(--navy); border-color:var(--gold); font-weight:600; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow-x:auto; }
+    .card { min-width:0; max-width:100%; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .card table { min-width:640px; }
     table { width:100%; border-collapse:collapse; }
     th, td { text-align:left; padding:13px 16px; font-size:14px; white-space:nowrap; }
     th { color:var(--muted); font-weight:500; border-bottom:1px solid var(--line); }
@@ -40,6 +47,11 @@
     .badge.ok { background:#12351f; color:#5be08a; }
     .badge.info { background:#1b2a5c; color:#8fb0ff; }
     .badge.late { background:#3d1a1a; color:#ff8a7a; }
+    .report-stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap:12px; margin-bottom:8px; }
+    .month-picker { flex:1 1 200px; width:200px !important; max-width:100%; }
+    .row-actions, .owner-actions { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; }
+    .owner-heading { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+    .pickup-card { width:100%; max-width:520px; padding:24px; }
     @media (max-width: 700px) {
       .wrap { padding: 20px 14px; }
       h1 { font-size: 24px; }
@@ -47,6 +59,27 @@
       .tabs a { flex: none; white-space: nowrap; }
       .btn { padding: 12px 18px; }
       .chip { padding: 8px 14px; }
+      .top { align-items:flex-start; }
+      .top > [block], .top > div:last-child { width:100%; }
+      .top .btn { width:auto; }
+      .search { align-items:stretch; }
+      .search input[type=text], .search input[type=search], .search input[type=month] { flex:1 1 180px; width:100% !important; }
+      .search .btn { flex:1 1 120px; }
+      .report-stats { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+      .card table { min-width:560px; }
+      .row-actions, .owner-actions { flex-direction:column; align-items:flex-start; }
+      .pickup-card { padding:16px; }
+    }
+    @media (max-width: 420px) {
+      .wrap { padding:16px 10px; }
+      h1 { font-size:22px; }
+      h2 { font-size:17px; }
+      .top { gap:8px; }
+      .top .btn { width:100%; text-align:center; }
+      .search { gap:8px; }
+      .search .chip { flex:1 1 auto; text-align:center; }
+      .report-stats { grid-template-columns:1fr; }
+      th, td { padding:10px 12px; }
     }
 
    /* Charcoal & Amber theme */
