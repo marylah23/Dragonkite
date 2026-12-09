@@ -1,0 +1,77 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}Inspections{% endblock %}
+{% block heading %}Vehicle Inspections{% endblock %}
+{% block action %}<a class="btn" href="{% url 'create_inspection' %}">+ New inspection</a>{% endblock %}
+
+{% block content %}
+<div class="report-stats">
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Total Inspections</div><div style="font-size:24px;font-weight:700;">{{ total_inspections }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Pending Inspections</div><div style="font-size:24px;font-weight:700;">{{ pending_inspections }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Completed Inspections</div><div style="font-size:24px;font-weight:700;">{{ completed_inspections }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Vehicles Requiring Attention</div><div style="font-size:24px;font-weight:700;">{{ vehicles_requiring_attention }}</div></div>
+  <div class="card" style="padding:16px;"><div class="muted" style="font-size:13px;">Inspections with Reported Damage</div><div style="font-size:24px;font-weight:700;">{{ reported_damage }}</div></div>
+</div>
+
+<form class="search" method="get" style="margin-top:18px;">
+  <input type="text" name="q" value="{{ q }}" placeholder="Registration, customer or booking reference">
+  <input type="date" name="date" value="{{ date }}" style="padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)">
+  <select name="type" style="padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)">
+    <option value="">All types</option>
+    <option value="pre_hire" {% if type == 'pre_hire' %}selected{% endif %}>Pre-Hire</option>
+    <option value="post_hire" {% if type == 'post_hire' %}selected{% endif %}>Post-Hire</option>
+  </select>
+  <select name="status" style="padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)">
+    <option value="">All statuses</option>
+    <option value="pending" {% if status == 'pending' %}selected{% endif %}>Pending</option>
+    <option value="in_progress" {% if status == 'in_progress' %}selected{% endif %}>In Progress</option>
+    <option value="completed" {% if status == 'completed' %}selected{% endif %}>Completed</option>
+    <option value="requires_review" {% if status == 'requires_review' %}selected{% endif %}>Requires Review</option>
+    <option value="approved" {% if status == 'approved' %}selected{% endif %}>Approved</option>
+  </select>
+  <select name="condition" style="padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)">
+    <option value="">All conditions</option>
+    <option value="excellent" {% if condition == 'excellent' %}selected{% endif %}>Excellent</option>
+    <option value="good" {% if condition == 'good' %}selected{% endif %}>Good</option>
+    <option value="fair" {% if condition == 'fair' %}selected{% endif %}>Fair</option>
+    <option value="poor" {% if condition == 'poor' %}selected{% endif %}>Poor</option>
+  </select>
+  <button class="btn" type="submit">Filter</button>
+  {% if q or type or status or condition or date %}<a class="clear" href="{% url 'inspection_dashboard' %}">Clear</a>{% endif %}
+</form>
+
+<div class="count">{{ page_obj.paginator.count }} inspection{{ page_obj.paginator.count|pluralize }}</div>
+<div class="card">
+  <table>
+    <thead>
+      <tr><th>Reference</th><th>Vehicle</th><th>Customer</th><th>Booking</th><th>Type</th><th>Date</th><th>Inspector</th><th>Status</th><th>Condition</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for inspection in inspections %}
+      <tr>
+        <td><a href="{% url 'inspection_detail' inspection.pk %}">{{ inspection.reference }}</a></td>
+        <td>{{ inspection.vehicle.registration_number }}<br><span class="muted">{{ inspection.vehicle.make }} {{ inspection.vehicle.model_name }}</span></td>
+        <td>{{ inspection.booking.client.full_name }}</td>
+        <td>#{{ inspection.booking.pk }}</td>
+        <td>{{ inspection.get_inspection_type_display }}</td>
+        <td>{{ inspection.inspection_date|date:"j M Y, g:i A" }}</td>
+        <td>{{ inspection.inspector.get_full_name|default:inspection.inspector.username }}</td>
+        <td><span class="badge {% if inspection.status == 'approved' or inspection.status == 'completed' %}ok{% elif inspection.status == 'requires_review' %}late{% else %}info{% endif %}">{{ inspection.get_status_display }}</span></td>
+        <td>{{ inspection.get_overall_condition_display }}</td>
+        <td><a class="chip" href="{% url 'inspection_detail' inspection.pk %}">View</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="10" class="empty">No inspection records found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<div class="chips" style="margin-top:14px;">
+  {% if page_obj.has_previous %}<a class="chip" href="?page={{ page_obj.previous_page_number }}&q={{ q|urlencode }}&type={{ type }}&status={{ status }}&condition={{ condition }}&date={{ date }}">&larr; Previous</a>{% endif %}
+  <span class="chip on">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a class="chip" href="?page={{ page_obj.next_page_number }}&q={{ q|urlencode }}&type={{ type }}&status={{ status }}&condition={{ condition }}&date={{ date }}">Next &rarr;</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

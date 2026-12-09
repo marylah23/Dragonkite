@@ -1,0 +1,150 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+
+{% block content %}
+<style>
+  .inspection-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .inspection-section { margin-top:18px; }
+  .check-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .check-row { border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card); }
+  .check-row label { display:block;font-weight:600;margin-bottom:8px; }
+  .check-row select,.check-row input,.check-row textarea { width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--text); }
+  .field { margin-bottom:12px; }
+  .field label { display:block;font-weight:600;margin:0 0 6px; }
+  .field input,.field select,.field textarea { width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text); }
+  .photo-preview { display:flex;gap:10px;flex-wrap:wrap;margin-top:10px; }
+  .photo-preview img { width:140px;height:100px;object-fit:cover;border-radius:8px;border:1px solid var(--line); }
+  .damage-row { border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px; }
+  @media(max-width:700px){.inspection-grid,.check-grid{grid-template-columns:1fr}}
+</style>
+
+<div class="card" style="padding:18px;">
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+
+  <h2 style="margin-top:0;">Basic information</h2>
+  <div class="inspection-grid">
+    {% for field in form %}
+    <div class="field">
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }}
+      {{ field.errors }}
+      {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="card" style="padding:12px;margin-top:8px;">
+    <b>Selected booking details</b>
+    <div id="booking-info" class="muted" style="margin-top:6px;">Choose a booking to populate vehicle and customer information.</div>
+  </div>
+
+  {% for category,names in checklist.items %}
+  <section class="inspection-section">
+    <h2>{{ category|title }} checklist</h2>
+    <div class="check-grid">
+      {% for name in names %}
+      {% with key=category|add:'_'|add:name|lower|slugify %}
+      <div class="check-row">
+        <label for="item_{{ category }}_{{ name|slugify }}">{{ name }}</label>
+        <select id="item_{{ category }}_{{ name|slugify }}" name="item_{{ category }}_{{ name|slugify }}">
+          <option value="">Select condition</option>
+          <option value="good">Good condition</option>
+          <option value="minor">Minor damage</option>
+          <option value="major">Major damage</option>
+          <option value="na">Not applicable</option>
+        </select>
+        {% if existing_items %}
+          {% for item_name,item in existing_items.items %}{% if item_name == name %}
+          <script>document.currentScript.previousElementSibling.value="{{ item.condition }}";</script>
+          {% endif %}{% endfor %}
+        {% endif %}
+        <textarea name="item_{{ category }}_{{ name|slugify }}_notes" rows="2" placeholder="Notes for this item">{% if existing_items %}{% for item_name,item in existing_items.items %}{% if item_name == name %}{{ item.notes }}{% endif %}{% endfor %}{% endif %}</textarea>
+      </div>
+      {% endwith %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+
+  <h2>Damage and defect records</h2>
+  <p class="muted" style="font-size:13px;">Damage reports are for review only. Dragonkite will not charge a customer or conclude fault automatically.</p>
+  <div id="damage-list">
+    {% if existing_damages %}
+      {% for damage in existing_damages %}
+      <div class="damage-row">
+        <div class="inspection-grid">
+          <div class="field"><label>Description</label><input name="damage_description" value="{{ damage.description }}" maxlength="300"></div>
+          <div class="field"><label>Location</label><input name="damage_location" value="{{ damage.location }}" maxlength="100"></div>
+          <div class="field"><label>Severity</label><select name="damage_severity"><option value="minor" {% if damage.severity == 'minor' %}selected{% endif %}>Minor</option><option value="major" {% if damage.severity == 'major' %}selected{% endif %}>Major</option><option value="critical" {% if damage.severity == 'critical' %}selected{% endif %}>Critical</option></select></div>
+          <div class="field"><label>Remarks</label><textarea name="damage_remarks" rows="2">{{ damage.remarks }}</textarea></div>
+        </div>
+        <label><input type="checkbox" name="damage_existed" value="{{ forloop.counter0 }}" {% if damage.existed_before_rental %}checked{% endif %}> Existed before rental</label>
+        <label style="margin-left:14px;"><input type="checkbox" name="damage_new" value="{{ forloop.counter0 }}" {% if damage.newly_identified %}checked{% endif %}> Newly identified</label>
+      </div>
+      {% endfor %}
+    {% endif %}
+    {% for i in "123" %}
+    <div class="damage-row" style="{% if existing_damages %}display:none{% endif %}">
+      <div class="inspection-grid">
+        <div class="field"><label>Description</label><input name="damage_description" maxlength="300" placeholder="Damage description"></div>
+        <div class="field"><label>Location</label><input name="damage_location" maxlength="100" placeholder="For example: front left door"></div>
+        <div class="field"><label>Severity</label><select name="damage_severity"><option value="minor">Minor</option><option value="major">Major</option><option value="critical">Critical</option></select></div>
+        <div class="field"><label>Remarks</label><textarea name="damage_remarks" rows="2"></textarea></div>
+      </div>
+      <label><input type="checkbox" name="damage_existed" value="{{ forloop.counter0 }}"> Existed before rental</label>
+      <label style="margin-left:14px;"><input type="checkbox" name="damage_new" value="{{ forloop.counter0 }}"> Newly identified</label>
+    </div>
+    {% endfor %}
+  </div>
+
+  <h2>Photographs</h2>
+  <div class="inspection-grid">
+    <div class="field"><label>Photograph category</label><select name="photo_category">{% for value,label in photo_category_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Photograph description</label><input name="photo_description" maxlength="200" placeholder="Describe these photographs"></div>
+  </div>
+  <div class="field"><label>Upload photographs</label><input id="photo-input" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple></div>
+  <div class="photo-preview" id="photo-preview"></div>
+  <p class="muted" style="font-size:12px;">JPEG, PNG or WebP. Maximum 10 MB per photograph. Photographs are stored outside static assets.</p>
+
+  <div style="margin-top:18px;">
+    <button class="btn" type="submit">Save inspection</button>
+    <a class="clear" href="{% url 'inspection_dashboard' %}" style="margin-left:12px;">Cancel</a>
+  </div>
+</form>
+</div>
+
+<script>
+(function(){
+  var booking=document.getElementById('id_booking');
+  var vehicle=document.getElementById('id_vehicle');
+  var info=document.getElementById('booking-info');
+  if(booking){
+    function loadBooking(){
+      if(!booking.value){info.textContent='Choose a booking to populate vehicle and customer information.';return;}
+      fetch("{% url 'create_inspection' %}".replace('/new/','/booking/')+booking.value+'/info/')
+        .then(function(r){if(!r.ok) throw Error('Unable to load booking'); return r.json();})
+        .then(function(d){
+          if(vehicle) vehicle.value=String(d.vehicle_id);
+          info.innerHTML='<b>'+d.customer_name+'</b> · '+d.vehicle_make+' '+d.vehicle_model+' · '+d.vehicle_registration;
+        }).catch(function(){info.textContent='Unable to load booking details.';});
+    }
+    booking.addEventListener('change',loadBooking);
+    if(booking.value) loadBooking();
+  }
+  var input=document.getElementById('photo-input'), preview=document.getElementById('photo-preview');
+  input.addEventListener('change',function(){
+    preview.innerHTML='';
+    Array.from(input.files).forEach(function(file){
+      if(!file.type.match(/^image\\/(jpeg|png|webp)$/)){return;}
+      var reader=new FileReader();
+      reader.onload=function(e){var img=document.createElement('img');img.src=e.target.result;preview.appendChild(img);};
+      reader.readAsDataURL(file);
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -7,3 +7,7 @@ psycopg-binary==3.3.9
 sqlparse==0.6.1
 tzdata==2026.6
 whitenoise==6.12.0
+Pillow==12.1.0
+django-storages==1.14.6
+boto3==1.42.22
+reportlab==4.4.10

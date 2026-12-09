@@ -37,7 +37,13 @@
             {% csrf_token %}
             <button type="submit" class="muted" style="background:none; border:0; cursor:pointer; padding:0 0 0 8px; font-size:12px;">Cancel</button>
           </form>{% endif %}{% endif %}</td>
-        <td>{{ booking.vehicle.make }} {{ booking.vehicle.model_name }}<br><span class="muted">{{ booking.vehicle.registration_number }}</span></td>
+        <td>{{ booking.vehicle.make }} {{ booking.vehicle.model_name }}<br><span class="muted">{{ booking.vehicle.registration_number }}</span><br>
+          {% for inspection in booking.inspections.all %}
+            <a class="muted" style="font-size:12px;" href="{% url 'inspection_detail' inspection.pk %}">{{ inspection.reference }}</a>{% if not forloop.last %}<br>{% endif %}
+          {% empty %}
+            <a class="muted" style="font-size:12px;" href="{% url 'create_inspection' %}?booking={{ booking.pk }}">Create inspection</a>
+          {% endfor %}
+        </td>
         <td>{% if booking.destination %}{{ booking.destination }}{% else %}<span class="muted">—</span>{% endif %}</td>
         <td style="white-space:normal; min-width:0;">{% if booking.purpose %}{{ booking.purpose }}{% else %}<span class="muted">—</span>{% endif %}</td>
         <td>{{ booking.collection_date|date:"j M, g:i A" }}</td>

@@ -2,14 +2,20 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.contrib.auth.models import Group
 from django.test import TestCase, Client as TestClient
 from django.urls import reverse
 from django.utils import timezone
+from io import BytesIO
+from PIL import Image
 
-from .forms import BookingForm, PaymentForm
-from .models import Booking, Client, Expense, Owner, OwnerAgreement, Payment, Vehicle
+from .forms import BookingForm, InspectionPhotoForm, PaymentForm
+from .models import (
+    Booking, Client, Expense, InspectionDamage, InspectionItem, InspectionPhoto,
+    Owner, OwnerAgreement, Payment, Vehicle, VehicleInspection,
+)
 from .services import busy_vehicle_ids, vehicle_available
 from .views import build_report
 
@@ -33,8 +39,8 @@ class DragonkiteTestCase(TestCase):
         )
         self.now = timezone.now()
 
-        employee_group = Group.objects.create(name='Employee')
-        admin_group = Group.objects.create(name='Administrator')
+        employee_group, _ = Group.objects.get_or_create(name='Employee')
+        admin_group, _ = Group.objects.get_or_create(name='Administrator')
         self.employee = get_user_model().objects.create_user(
             username='employee',
             password='Strong-Password-123',
@@ -331,3 +337,194 @@ class FinancialReportTests(DragonkiteTestCase):
         self.assertEqual(data['owners_due'], Decimal('3000'))
         self.assertEqual(data['expenses_total'], Decimal('1000'))
         self.assertEqual(data['net_profit'], Decimal('6300'))
+
+
+class VehicleInspectionTests(DragonkiteTestCase):
+    def inspection(self, inspection_type='pre_hire', **overrides):
+        values = {
+            'booking': self.booking(status='active'),
+            'vehicle': self.vehicle,
+            'inspection_type': inspection_type,
+            'inspector': self.employee,
+            'status': 'completed',
+        }
+        values.update(overrides)
+        return VehicleInspection.objects.create(**values)
+
+    def test_pre_and_post_inspections_are_linked_to_one_booking(self):
+        pre = self.inspection()
+        post = VehicleInspection.objects.create(
+            booking=pre.booking,
+            vehicle=self.vehicle,
+            inspection_type='post_hire',
+            inspector=self.employee,
+            status='completed',
+        )
+
+        self.assertEqual(pre.booking_id, post.booking_id)
+        self.assertEqual(pre.vehicle_id, post.vehicle_id)
+        self.assertEqual(pre.booking.inspections.count(), 2)
+
+    def test_booking_vehicle_mismatch_is_rejected(self):
+        other_owner = Owner.objects.create(full_name='Other', phone='0700000001')
+        other_vehicle = Vehicle.objects.create(
+            registration_number='KZZ 999Z',
+            make='Mazda',
+            model_name='CX-5',
+            owner=other_owner,
+        )
+        booking = self.booking(status='active')
+        inspection = VehicleInspection(
+            booking=booking,
+            vehicle=other_vehicle,
+            inspection_type='pre_hire',
+            inspector=self.employee,
+        )
+
+        with self.assertRaises(ValidationError):
+            inspection.clean()
+
+    def test_checklist_and_multiple_damage_records_belong_to_inspection(self):
+        inspection = self.inspection()
+        InspectionItem.objects.create(
+            inspection=inspection,
+            category='exterior',
+            name='Front bumper',
+            condition='minor',
+            notes='Small scratch',
+        )
+        InspectionDamage.objects.create(
+            inspection=inspection,
+            description='Scratch',
+            location='Front bumper',
+            severity='minor',
+            existed_before_rental=True,
+        )
+        InspectionDamage.objects.create(
+            inspection=inspection,
+            description='Dent',
+            location='Left door',
+            severity='major',
+            newly_identified=True,
+        )
+
+        self.assertEqual(inspection.items.count(), 1)
+        self.assertEqual(inspection.damages.count(), 2)
+
+    def test_post_hire_comparison_identifies_new_damage(self):
+        pre = self.inspection()
+        InspectionDamage.objects.create(
+            inspection=pre,
+            description='Scratch',
+            location='Front bumper',
+            severity='minor',
+            existed_before_rental=True,
+        )
+        post = VehicleInspection.objects.create(
+            booking=pre.booking,
+            vehicle=self.vehicle,
+            inspection_type='post_hire',
+            inspector=self.employee,
+            odometer_reading=2000,
+            status='requires_review',
+        )
+        InspectionDamage.objects.create(
+            inspection=post,
+            description='Dent',
+            location='Left door',
+            severity='major',
+            newly_identified=True,
+        )
+
+        from .views import _inspection_context
+        context = _inspection_context(post)
+
+        self.assertEqual(context['previous'].pk, pre.pk)
+        self.assertEqual(len(context['damage_comparison']), 1)
+        self.assertFalse(context['damage_comparison'][0]['existing'])
+
+    def test_invalid_photo_rejected(self):
+        form = InspectionPhotoForm(data={'category': 'additional', 'description': 'Test'}, files={
+            'image': SimpleUploadedFile(
+                'not-an-image.txt',
+                b'not image data',
+                content_type='text/plain',
+            )
+        })
+
+        self.assertFalse(form.is_valid())
+
+    def test_employee_cannot_create_post_hire_without_pre_hire(self):
+        booking = self.booking(status='active')
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.post(reverse('create_inspection'), {
+            'booking': booking.pk,
+            'vehicle': self.vehicle.pk,
+            'inspection_type': 'post_hire',
+            'inspection_date': timezone.localtime().strftime('%Y-%m-%d %H:%M'),
+            'odometer_reading': '1500',
+            'fuel_level': 'half',
+            'overall_condition': 'good',
+            'status': 'completed',
+            'notes': '',
+            'roadworthiness_notes': '',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(VehicleInspection.objects.filter(booking=booking).exists())
+
+    def test_admin_approval_locks_inspection_and_employee_cannot_edit(self):
+        inspection = self.inspection(status='completed')
+        self.test_client.force_login(self.admin)
+
+        approved = self.test_client.post(
+            reverse('approve_inspection', args=[inspection.pk])
+        )
+        self.assertEqual(approved.status_code, 302)
+        inspection.refresh_from_db()
+        self.assertTrue(inspection.is_locked)
+
+        self.test_client.force_login(self.employee)
+        edited = self.test_client.get(
+            reverse('edit_inspection', args=[inspection.pk])
+        )
+        self.assertEqual(edited.status_code, 302)
+
+    def test_pdf_export_returns_professional_pdf(self):
+        inspection = self.inspection(status='completed')
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.get(
+            reverse('inspection_pdf', args=[inspection.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
+        self.assertTrue(response.content.startswith(b'%PDF'))
+
+    def test_employee_can_delete_unapproved_photograph(self):
+        inspection = self.inspection(status='in_progress')
+        image_bytes = BytesIO()
+        Image.new('RGB', (20, 20), 'white').save(image_bytes, format='JPEG')
+        photo = InspectionPhoto.objects.create(
+            inspection=inspection,
+            image=SimpleUploadedFile(
+                'inspection.jpg',
+                image_bytes.getvalue(),
+                content_type='image/jpeg',
+            ),
+            uploaded_by=self.employee,
+        )
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.post(
+            reverse(
+                'delete_inspection_photo',
+                args=[inspection.pk, photo.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(InspectionPhoto.objects.filter(pk=photo.pk).exists())

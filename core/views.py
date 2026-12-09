@@ -1,4 +1,6 @@
 import csv
+import os
+from io import BytesIO
 from datetime import timedelta
 from functools import wraps
 
@@ -13,17 +15,41 @@ from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, F, Q
-from django.forms import modelform_factory
-from django.http import HttpResponse
+from django.core.paginator import Paginator
+from django.forms import modelform_factory, modelformset_factory
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.text import slugify
+from django.conf import settings
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_RIGHT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import (
+    Image as RLImage,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+from PIL import Image as PILImage
+from xml.sax.saxutils import escape
 
 from .forms import (
     BookingForm, ClientForm, ExpenseForm, PaymentForm, ReturnForm, RoleForm,
-    StaffForm, VehicleForm, VoidPaymentForm,
+    StaffForm, VehicleForm, VoidPaymentForm, VehicleInspectionForm,
+    InspectionDamageForm, InspectionPhotoForm, INSPECTION_CHECKLIST,
 )
-from .models import Booking, Client, Expense, Owner, OwnerAgreement, Payment, Vehicle
+from .models import (
+    Booking, Client, Expense, InspectionAuditLog, InspectionDamage,
+    InspectionItem, InspectionPhoto, Owner, OwnerAgreement, Payment,
+    Vehicle, VehicleInspection,
+)
 from .services import booking_conflicts, busy_vehicle_ids, vehicle_available
 
 
@@ -410,7 +436,9 @@ def booking_list(request):
     q = request.GET.get('q', '').strip()
     status = request.GET.get('status', '')
 
-    bookings = Booking.objects.select_related('client', 'vehicle').prefetch_related('payments')
+    bookings = Booking.objects.select_related('client', 'vehicle').prefetch_related(
+        'payments', 'inspections'
+    )
     if status in ('active', 'reserved', 'returned', 'cancelled'):
         bookings = bookings.filter(status=status)
     else:
@@ -1096,6 +1124,740 @@ def change_staff_role(request, pk):
         'button': 'Save role',
         'back_url': reverse('staff_list'),
     })
+
+
+def _inspection_context(inspection):
+    previous = None
+    if inspection.inspection_type == 'post_hire':
+        previous = VehicleInspection.objects.filter(
+            booking=inspection.booking,
+            inspection_type='pre_hire',
+        ).prefetch_related('items', 'damages').first()
+
+    current_items = {item.name: item for item in inspection.items.all()}
+    previous_items = {item.name: item for item in previous.items.all()} if previous else {}
+    comparison = []
+    for category, names in INSPECTION_CHECKLIST.items():
+        for name in names:
+            comparison.append({
+                'category': category,
+                'name': name,
+                'previous': previous_items.get(name),
+                'current': current_items.get(name),
+            })
+    previous_damage = set(
+        (d.location.lower(), d.description.lower())
+        for d in previous.damages.all()
+    ) if previous else set()
+    damage_comparison = []
+    for damage in inspection.damages.all():
+        key = (damage.location.lower(), damage.description.lower())
+        damage_comparison.append({
+            'damage': damage,
+            'existing': key in previous_damage,
+        })
+    return {
+        'previous': previous,
+        'comparison': comparison,
+        'damage_comparison': damage_comparison,
+    }
+
+
+def _save_checklist(inspection, post_data):
+    for category, names in INSPECTION_CHECKLIST.items():
+        for name in names:
+            key = f"item_{category}_{slugify(name)}"
+            condition = post_data.get(key)
+            if condition not in ('good', 'minor', 'major', 'na'):
+                raise ValidationError(
+                    f'A checklist condition is required for {name}.'
+                )
+            item, _ = InspectionItem.objects.update_or_create(
+                inspection=inspection,
+                category=category,
+                name=name,
+                defaults={
+                    'condition': condition,
+                    'notes': post_data.get(f"{key}_notes", '').strip(),
+                },
+            )
+
+
+def _log_inspection(inspection, user, action, details=''):
+    InspectionAuditLog.objects.create(
+        inspection=inspection,
+        user=user,
+        action=action,
+        details=details,
+    )
+
+
+@role_required(is_employee)
+def inspection_booking_info(request, pk):
+    booking = get_object_or_404(
+        Booking.objects.select_related('client', 'vehicle'),
+        pk=pk,
+    )
+    return JsonResponse({
+        'vehicle_id': booking.vehicle_id,
+        'vehicle_registration': booking.vehicle.registration_number,
+        'vehicle_make': booking.vehicle.make,
+        'vehicle_model': booking.vehicle.model_name,
+        'customer_name': booking.client.full_name,
+    })
+
+
+@role_required(is_employee)
+def inspection_dashboard(request):
+    inspections = VehicleInspection.objects.select_related(
+        'booking__client', 'vehicle', 'inspector'
+    ).prefetch_related('damages')
+
+    q = request.GET.get('q', '').strip()
+    inspection_type = request.GET.get('type', '')
+    status = request.GET.get('status', '')
+    condition = request.GET.get('condition', '')
+    date = request.GET.get('date', '')
+    if q:
+        inspections = inspections.filter(
+            Q(reference__icontains=q)
+            | Q(vehicle__registration_number__icontains=q)
+            | Q(vehicle__make__icontains=q)
+            | Q(vehicle__model_name__icontains=q)
+            | Q(booking__client__full_name__icontains=q)
+            | Q(booking_id__icontains=q)
+        )
+    if inspection_type in ('pre_hire', 'post_hire'):
+        inspections = inspections.filter(inspection_type=inspection_type)
+    if status in ('pending', 'in_progress', 'completed', 'requires_review', 'approved'):
+        inspections = inspections.filter(status=status)
+    if condition in ('excellent', 'good', 'fair', 'poor'):
+        inspections = inspections.filter(overall_condition=condition)
+    if date:
+        inspections = inspections.filter(inspection_date__date=date)
+
+    inspections = inspections.order_by('-inspection_date', '-pk')
+    paginator = Paginator(inspections, 20)
+    page = paginator.get_page(request.GET.get('page'))
+    context = {
+        'page_obj': page,
+        'inspections': page.object_list,
+        'q': q,
+        'type': inspection_type,
+        'status': status,
+        'condition': condition,
+        'date': date,
+        'is_admin': is_admin(request.user),
+        'total_inspections': VehicleInspection.objects.count(),
+        'pending_inspections': VehicleInspection.objects.filter(status__in=['pending', 'in_progress']).count(),
+        'completed_inspections': VehicleInspection.objects.filter(status='completed').count(),
+        'vehicles_requiring_attention': VehicleInspection.objects.filter(
+            status__in=['requires_review', 'approved'],
+            items__condition__in=['minor', 'major'],
+        ).values('vehicle').distinct().count(),
+        'reported_damage': VehicleInspection.objects.filter(damages__isnull=False).distinct().count(),
+    }
+    return render(request, 'core/inspection_dashboard.html', context)
+
+
+@role_required(is_employee)
+def create_inspection(request):
+    DamageSet = modelformset_factory(
+        InspectionDamage,
+        form=InspectionDamageForm,
+        extra=3,
+        can_delete=True,
+    )
+    booking_id = request.GET.get('booking')
+    vehicle_id = request.GET.get('vehicle')
+    initial = {}
+    if booking_id:
+        booking = Booking.objects.filter(pk=booking_id).select_related('client', 'vehicle').first()
+        if booking:
+            initial.update({
+                'booking': booking,
+                'vehicle': booking.vehicle,
+            })
+    elif vehicle_id:
+        vehicle = Vehicle.objects.filter(pk=vehicle_id).first()
+        if vehicle:
+            initial['vehicle'] = vehicle
+
+    if request.method == 'POST':
+        form = VehicleInspectionForm(request.POST)
+        damage_formset = DamageSet(request.POST, prefix='damage')
+        if form.is_valid() and damage_formset.is_valid():
+            try:
+                missing = []
+                for category, names in INSPECTION_CHECKLIST.items():
+                    for name in names:
+                        key = f"item_{category}_{slugify(name)}"
+                        if request.POST.get(key) not in ('good', 'minor', 'major', 'na'):
+                            missing.append(name)
+                if missing:
+                    raise ValidationError(
+                        f"Complete every checklist item. Missing: {', '.join(missing[:5])}"
+                    )
+                with transaction.atomic():
+                    inspection = form.save(commit=False)
+                    inspection.inspector = request.user
+                    inspection.save()
+                    _save_checklist(inspection, request.POST)
+                    has_new_damage = False
+                    damage_descriptions = request.POST.getlist('damage_description')
+                    damage_locations = request.POST.getlist('damage_location')
+                    damage_severities = request.POST.getlist('damage_severity')
+                    existed_values = set(request.POST.getlist('damage_existed'))
+                    new_values = set(request.POST.getlist('damage_new'))
+                    damage_remarks = request.POST.getlist('damage_remarks')
+                    for index, description in enumerate(damage_descriptions):
+                        description = description.strip()
+                        if not description:
+                            continue
+                        damage = InspectionDamage.objects.create(
+                            inspection=inspection,
+                            description=description,
+                            location=damage_locations[index].strip() if index < len(damage_locations) else '',
+                            severity=damage_severities[index] if index < len(damage_severities) else 'minor',
+                            existed_before_rental=str(index) in existed_values,
+                            newly_identified=str(index) in new_values,
+                            remarks=damage_remarks[index].strip() if index < len(damage_remarks) else '',
+                        )
+                        has_new_damage = has_new_damage or damage.newly_identified
+                    if has_new_damage:
+                        inspection.status = 'requires_review'
+                        inspection.save(update_fields=['status', 'updated_at'])
+                    for uploaded in request.FILES.getlist('photos'):
+                        category = request.POST.get('photo_category', 'additional')
+                        description = request.POST.get('photo_description', '').strip()
+                        photo = InspectionPhoto(
+                            inspection=inspection,
+                            image=uploaded,
+                            category=category,
+                            description=description,
+                            uploaded_by=request.user,
+                        )
+                        try:
+                            photo.full_clean()
+                        except ValidationError as exc:
+                            raise ValidationError(exc)
+                        if uploaded.size > 10 * 1024 * 1024:
+                            raise ValidationError('Photographs must be 10 MB or smaller.')
+                        if getattr(uploaded, 'content_type', None) not in (
+                            'image/jpeg', 'image/png', 'image/webp'
+                        ):
+                            raise ValidationError('Upload a JPEG, PNG or WebP photograph.')
+                        photo.save()
+                    _log_inspection(
+                        inspection,
+                        request.user,
+                        'created',
+                        f"Created {inspection.get_inspection_type_display()}.",
+                    )
+                    messages.success(
+                        request,
+                        f'Inspection {inspection.reference} saved.',
+                    )
+                    return redirect('inspection_detail', pk=inspection.pk)
+            except ValidationError as exc:
+                form.add_error(None, exc)
+    else:
+        form = VehicleInspectionForm(initial=initial)
+        damage_formset = DamageSet(prefix='damage', queryset=InspectionDamage.objects.none())
+
+    return render(request, 'core/inspection_form.html', {
+        'form': form,
+        'damage_formset': damage_formset,
+        'checklist': INSPECTION_CHECKLIST,
+        'title': 'Create vehicle inspection',
+        'photo_category_choices': InspectionPhoto.CATEGORY_CHOICES,
+    })
+
+
+@role_required(is_employee)
+def edit_inspection(request, pk):
+    inspection = get_object_or_404(
+        VehicleInspection.objects.select_related('booking', 'vehicle'),
+        pk=pk,
+    )
+    if inspection.is_locked:
+        messages.error(request, 'Approved inspection records cannot be altered.')
+        return redirect('inspection_detail', pk=inspection.pk)
+
+    if request.method == 'POST':
+        form = VehicleInspectionForm(request.POST, instance=inspection)
+        if form.is_valid():
+            try:
+                missing = []
+                for category, names in INSPECTION_CHECKLIST.items():
+                    for name in names:
+                        key = f"item_{category}_{slugify(name)}"
+                        if request.POST.get(key) not in ('good', 'minor', 'major', 'na'):
+                            missing.append(name)
+                if missing:
+                    raise ValidationError(
+                        f"Complete every checklist item. Missing: {', '.join(missing[:5])}"
+                    )
+                with transaction.atomic():
+                    inspection = form.save()
+                    _save_checklist(inspection, request.POST)
+                    damage_ids = request.POST.getlist('damage_ids')
+                    damage_descriptions = request.POST.getlist('damage_description')
+                    damage_locations = request.POST.getlist('damage_location')
+                    damage_severities = request.POST.getlist('damage_severity')
+                    existed_values = set(request.POST.getlist('damage_existed'))
+                    new_values = set(request.POST.getlist('damage_new'))
+                    remarks = request.POST.getlist('damage_remarks')
+                    inspection.damages.all().delete()
+                    for index, description in enumerate(damage_descriptions):
+                        description = description.strip()
+                        if not description:
+                            continue
+                        InspectionDamage.objects.create(
+                            inspection=inspection,
+                            description=description,
+                            location=damage_locations[index].strip() if index < len(damage_locations) else '',
+                            severity=damage_severities[index] if index < len(damage_severities) else 'minor',
+                            existed_before_rental=str(index) in existed_values,
+                            newly_identified=str(index) in new_values,
+                            remarks=remarks[index].strip() if index < len(remarks) else '',
+                        )
+                    for uploaded in request.FILES.getlist('photos'):
+                        photo = InspectionPhoto(
+                            inspection=inspection,
+                            image=uploaded,
+                            category=request.POST.get('photo_category', 'additional'),
+                            description=request.POST.get('photo_description', '').strip(),
+                            uploaded_by=request.user,
+                        )
+                        if uploaded.size > 10 * 1024 * 1024:
+                            raise ValidationError('Photographs must be 10 MB or smaller.')
+                        if getattr(uploaded, 'content_type', None) not in (
+                            'image/jpeg', 'image/png', 'image/webp'
+                        ):
+                            raise ValidationError('Upload a JPEG, PNG or WebP photograph.')
+                        photo.full_clean()
+                        photo.save()
+                    _log_inspection(inspection, request.user, 'edited', 'Inspection details or checklist updated.')
+                    messages.success(request, f'Inspection {inspection.reference} updated.')
+                    return redirect('inspection_detail', pk=inspection.pk)
+            except ValidationError as exc:
+                form.add_error(None, exc)
+    else:
+        form = VehicleInspectionForm(instance=inspection)
+
+    return render(request, 'core/inspection_form.html', {
+        'form': form,
+        'checklist': INSPECTION_CHECKLIST,
+        'inspection': inspection,
+        'existing_items': {item.name: item for item in inspection.items.all()},
+        'existing_damages': inspection.damages.all(),
+        'title': f'Edit {inspection.reference}',
+        'photo_category_choices': InspectionPhoto.CATEGORY_CHOICES,
+    })
+
+
+@role_required(is_employee)
+def inspection_detail(request, pk):
+    inspection = get_object_or_404(
+        VehicleInspection.objects.select_related(
+            'booking__client', 'vehicle', 'inspector',
+            'reviewed_by', 'approved_by',
+        ).prefetch_related('items', 'damages', 'photos', 'audit_logs__user'),
+        pk=pk,
+    )
+    context = {
+        'inspection': inspection,
+        'is_admin': is_admin(request.user),
+        **_inspection_context(inspection),
+    }
+    return render(request, 'core/inspection_detail.html', context)
+
+
+@role_required(is_employee)
+def inspection_pdf(request, pk):
+    inspection = get_object_or_404(
+        VehicleInspection.objects.select_related(
+            'booking__client',
+            'vehicle',
+            'inspector',
+            'reviewed_by',
+            'approved_by',
+        ).prefetch_related('items', 'damages', 'photos'),
+        pk=pk,
+    )
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=16 * mm,
+        rightMargin=16 * mm,
+        topMargin=18 * mm,
+        bottomMargin=16 * mm,
+        title=f'Dragonkite Inspection {inspection.reference}',
+        author='Dragon Kite Car Hire',
+    )
+    styles = getSampleStyleSheet()
+    gold = colors.HexColor('#F5B335')
+    charcoal = colors.HexColor('#16181D')
+    muted = colors.HexColor('#5B616E')
+
+    title_style = ParagraphStyle(
+        'InspectionTitle',
+        parent=styles['Heading1'],
+        fontName='Helvetica-Bold',
+        fontSize=20,
+        textColor=charcoal,
+        leading=24,
+        spaceAfter=4,
+    )
+    section_style = ParagraphStyle(
+        'Section',
+        parent=styles['Heading2'],
+        fontName='Helvetica-Bold',
+        fontSize=12,
+        textColor=charcoal,
+        leading=15,
+        spaceBefore=10,
+        spaceAfter=6,
+    )
+    body_style = ParagraphStyle(
+        'Body',
+        parent=styles['BodyText'],
+        fontName='Helvetica',
+        fontSize=8.5,
+        textColor=charcoal,
+        leading=11,
+    )
+
+    story = []
+    logo_path = os.path.join(settings.BASE_DIR, 'core', 'static', 'core', 'img', 'logo.jpeg')
+    if os.path.exists(logo_path):
+        try:
+            logo = RLImage(logo_path, width=28 * mm, height=28 * mm)
+            brand = Table([[logo, Paragraph(
+                '<b>DRAGON KITE CAR HIRE</b><br/>Vehicle Inspection Report',
+                ParagraphStyle(
+                    'Brand',
+                    parent=body_style,
+                    fontSize=13,
+                    leading=16,
+                ),
+            )]], colWidths=[34 * mm, 145 * mm])
+            brand.setStyle(TableStyle([
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+                ('LINEBELOW', (0, 0), (-1, -1), 1.5, gold),
+            ]))
+            story.append(brand)
+        except Exception:
+            story.append(Paragraph('<b>DRAGON KITE CAR HIRE — Vehicle Inspection Report</b>', title_style))
+    else:
+        story.append(Paragraph('<b>DRAGON KITE CAR HIRE — Vehicle Inspection Report</b>', title_style))
+
+    story.append(Paragraph(
+        f'<b>{escape(inspection.reference)}</b> &nbsp; | &nbsp; '
+        f'{escape(inspection.get_inspection_type_display())} &nbsp; | &nbsp; '
+        f'<font color="#5B616E">{escape(inspection.get_status_display())}</font>',
+        title_style,
+    ))
+
+    def paragraph(value):
+        return Paragraph(escape(str(value if value not in (None, '') else '—')), body_style)
+
+    overview = [
+        ['Vehicle', 'Booking / Customer', 'Inspector'],
+        [
+            paragraph(
+                f'{inspection.vehicle.registration_number}\n'
+                f'{inspection.vehicle.make} {inspection.vehicle.model_name}'
+            ),
+            paragraph(
+                f'Booking #{inspection.booking.pk}\n'
+                f'{inspection.booking.client.full_name}'
+            ),
+            paragraph(
+                inspection.inspector.get_full_name() or inspection.inspector.username
+            ),
+        ],
+        ['Inspection date', 'Odometer / Fuel', 'Approval status'],
+        [
+            paragraph(timezone.localtime(inspection.inspection_date).strftime('%d %b %Y, %H:%M')),
+            paragraph(
+                f'{inspection.odometer_reading if inspection.odometer_reading is not None else "—"} km\n'
+                f'{inspection.get_fuel_level_display() or "—"}'
+            ),
+            paragraph(inspection.get_status_display()),
+        ],
+    ]
+    overview_table = Table(overview, colWidths=[59 * mm, 59 * mm, 59 * mm], repeatRows=1)
+    overview_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), charcoal),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('BACKGROUND', (0, 2), (-1, 2), charcoal),
+        ('TEXTCOLOR', (0, 2), (-1, 2), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTNAME', (0, 2), (-1, 2), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 8),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#D5D8DE')),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('TOPPADDING', (0, 0), (-1, -1), 6),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+    ]))
+    story.append(overview_table)
+
+    story.append(Paragraph('Condition assessment', section_style))
+    checklist_data = [['Category', 'Item', 'Condition', 'Notes']]
+    for item in inspection.items.all():
+        checklist_data.append([
+            item.get_category_display(),
+            item.name,
+            item.get_condition_display(),
+            item.notes or '—',
+        ])
+    if len(checklist_data) == 1:
+        checklist_data.append(['—', 'No checklist records', '—', '—'])
+    checklist_table = Table(
+        checklist_data,
+        colWidths=[35 * mm, 55 * mm, 32 * mm, 55 * mm],
+        repeatRows=1,
+    )
+    checklist_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), charcoal),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+        ('GRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#D5D8DE')),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F7F7F8')]),
+    ]))
+    story.append(checklist_table)
+
+    context = _inspection_context(inspection)
+    if context['previous']:
+        story.append(Paragraph('Pre-hire / post-hire comparison', section_style))
+        comparison_data = [['Item', 'Pre-hire', 'Post-hire']]
+        for row in context['comparison']:
+            comparison_data.append([
+                row['name'],
+                row['previous'].get_condition_display() if row['previous'] else '—',
+                row['current'].get_condition_display() if row['current'] else '—',
+            ])
+        comparison_table = Table(comparison_data, colWidths=[92 * mm, 43 * mm, 43 * mm], repeatRows=1)
+        comparison_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), charcoal),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+            ('GRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#D5D8DE')),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F7F7F8')]),
+        ]))
+        story.append(comparison_table)
+        story.append(Spacer(1, 3 * mm))
+        story.append(paragraph(
+            f'Pre-hire odometer: {context["previous"].odometer_reading or "—"} km; '
+            f'Post-hire odometer: {inspection.odometer_reading or "—"} km | '
+            f'Pre-hire fuel: {context["previous"].get_fuel_level_display() or "—"}; '
+            f'Post-hire fuel: {inspection.get_fuel_level_display() or "—"}'
+        ))
+
+    story.append(Paragraph('Damage and defect reports', section_style))
+    damage_data = [['Location', 'Description', 'Severity', 'Status']]
+    for row in context['damage_comparison']:
+        damage = row['damage']
+        if row['existing']:
+            status = 'Existing / previously reported'
+        elif damage.newly_identified:
+            status = 'Newly identified'
+        elif damage.existed_before_rental:
+            status = 'Existing before rental'
+        else:
+            status = 'Reported'
+        damage_data.append([
+            damage.location,
+            damage.description,
+            damage.get_severity_display(),
+            status,
+        ])
+    if len(damage_data) == 1:
+        damage_data.append(['—', 'No damage or defect records reported', '—', '—'])
+    damage_table = Table(damage_data, colWidths=[42 * mm, 73 * mm, 27 * mm, 36 * mm], repeatRows=1)
+    damage_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), charcoal),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+        ('GRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#D5D8DE')),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F7F7F8')]),
+    ]))
+    story.append(damage_table)
+    story.append(Spacer(1, 3 * mm))
+    story.append(paragraph(
+        'Damage findings are for management review only. '
+        'They do not automatically create customer charges or determine fault.'
+    ))
+
+    story.append(Paragraph('Remarks', section_style))
+    remarks_data = [
+        ['Inspection notes', 'Visual roadworthiness observations'],
+        [
+            paragraph(inspection.notes or '—'),
+            paragraph(
+                f'{inspection.roadworthiness_notes or "—"}\n'
+                'Visual observations only — not a certified mechanical examination.'
+            ),
+        ],
+    ]
+    remarks_table = Table(remarks_data, colWidths=[89 * mm, 89 * mm])
+    remarks_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), charcoal),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('GRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#D5D8DE')),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('TOPPADDING', (0, 0), (-1, -1), 6),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+    ]))
+    story.append(remarks_table)
+
+    photos = list(inspection.photos.all())
+    if photos:
+        story.append(Paragraph('Photographs', section_style))
+        photo_cells = []
+        row = []
+        for photo in photos[:8]:
+            try:
+                photo.image.open('rb')
+                pil_image = PILImage.open(photo.image)
+                pil_image.seek(0)
+                pil_image = pil_image.convert('RGB')
+                pil_image.thumbnail((900, 900))
+                image_buffer = BytesIO()
+                pil_image.save(image_buffer, format='JPEG', quality=78)
+                image_buffer.seek(0)
+                pdf_image = RLImage(image_buffer, width=82 * mm, height=55 * mm)
+                caption = Paragraph(
+                    f'<b>{escape(photo.get_category_display())}</b><br/>'
+                    f'{escape(photo.description or "")}',
+                    body_style,
+                )
+                row.append([pdf_image, caption])
+                if len(row) == 2:
+                    photo_cells.append(row)
+                    row = []
+            except Exception:
+                continue
+            finally:
+                try:
+                    photo.image.close()
+                except Exception:
+                    pass
+        if row:
+            photo_cells.append(row)
+        if photo_cells:
+            for photo_row in photo_cells:
+                cell_row = []
+                for content in photo_row:
+                    cell_row.append(content)
+                while len(cell_row) < 2:
+                    cell_row.append('')
+                photo_table = Table([cell_row], colWidths=[89 * mm, 89 * mm])
+                photo_table.setStyle(TableStyle([
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                    ('BOX', (0, 0), (-1, -1), 0.35, colors.HexColor('#D5D8DE')),
+                    ('INNERGRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#D5D8DE')),
+                    ('LEFTPADDING', (0, 0), (-1, -1), 4),
+                    ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+                    ('TOPPADDING', (0, 0), (-1, -1), 4),
+                    ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+                ]))
+                story.append(photo_table)
+                story.append(Spacer(1, 3 * mm))
+
+    def add_page_number(canvas, document):
+        canvas.saveState()
+        canvas.setStrokeColor(gold)
+        canvas.setLineWidth(1)
+        canvas.line(16 * mm, 12 * mm, 194 * mm, 12 * mm)
+        canvas.setFont('Helvetica', 8)
+        canvas.setFillColor(muted)
+        canvas.drawString(16 * mm, 7 * mm, f'Dragon Kite Car Hire • {inspection.reference}')
+        canvas.drawRightString(194 * mm, 7 * mm, f'Page {document.page}')
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=add_page_number, onLaterPages=add_page_number)
+    pdf = buffer.getvalue()
+    buffer.close()
+
+    response = HttpResponse(pdf, content_type='application/pdf')
+    response['Content-Disposition'] = (
+        f'attachment; filename="{inspection.reference}.pdf"'
+    )
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+@role_required(is_employee)
+def delete_inspection_photo(request, inspection_pk, photo_pk):
+    inspection = get_object_or_404(VehicleInspection, pk=inspection_pk)
+    if inspection.is_locked:
+        messages.error(request, 'Approved inspection records and photographs cannot be altered.')
+        return redirect('inspection_detail', pk=inspection.pk)
+    if request.method == 'POST':
+        photo = get_object_or_404(InspectionPhoto, pk=photo_pk, inspection=inspection)
+        photo.image.delete(save=False)
+        photo.delete()
+        _log_inspection(
+            inspection,
+            request.user,
+            'photo_deleted',
+            f'Deleted an inspection photograph before approval.',
+        )
+        messages.success(request, 'Photograph deleted.')
+    return redirect('inspection_detail', pk=inspection.pk)
+
+
+@role_required(is_admin)
+def review_inspection(request, pk):
+    inspection = get_object_or_404(VehicleInspection, pk=pk)
+    if request.method == 'POST' and not inspection.is_locked:
+        inspection.status = 'requires_review'
+        inspection.reviewed_by = request.user
+        inspection.reviewed_at = timezone.now()
+        inspection.save(update_fields=[
+            'status', 'reviewed_by', 'reviewed_at', 'updated_at',
+        ])
+        _log_inspection(
+            inspection,
+            request.user,
+            'reviewed',
+            'Marked for management review.',
+        )
+        messages.success(request, f'{inspection.reference} marked for review.')
+    return redirect('inspection_detail', pk=inspection.pk)
+
+
+@role_required(is_admin)
+def approve_inspection(request, pk):
+    inspection = get_object_or_404(VehicleInspection, pk=pk)
+    if request.method == 'POST' and inspection.status in ('completed', 'requires_review'):
+        inspection.status = 'approved'
+        inspection.approved_by = request.user
+        inspection.approved_at = timezone.now()
+        inspection.save(update_fields=[
+            'status', 'approved_by', 'approved_at', 'updated_at',
+        ])
+        _log_inspection(
+            inspection,
+            request.user,
+            'approved',
+            'Approved by an administrator.',
+        )
+        messages.success(request, f'{inspection.reference} approved.')
+    return redirect('inspection_detail', pk=inspection.pk)
 
 
 class ChangePasswordView(SuccessMessageMixin, auth_views.PasswordChangeView):
