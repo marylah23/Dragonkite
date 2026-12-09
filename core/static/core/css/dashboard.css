@@ -622,5 +622,8 @@ td, .reminders li { border-bottom-color: #EDEEF2; }
 
 @media (max-width: 800px) {
   .brand { margin: 0; justify-content: flex-start; }
-  .brand-logo { width: auto; height: 46px; max-width: none; }
+  .brand-logo { width: auto; height: 72px; max-width: none; }
+  .topbar form { min-width: 0; }
 }
+
+.vehicle-photo { display: block; width: 100%; height: 100px; object-fit: cover; border-radius: 8px; }

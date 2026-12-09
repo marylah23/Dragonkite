@@ -52,6 +52,9 @@ class Vehicle(models.Model):
                 name='unique_vehicle_registration_ci',
             ),
         ]
+    @property
+    def photo_slug(self):
+        return self.registration_number.strip().lower().replace(' ', '-')
 
 
 # clients table
@@ -335,3 +338,5 @@ class Expense(models.Model):
         indexes = [
             models.Index(fields=['vehicle', 'date'], name='expense_vehicle_date_idx'),
         ]
+
+    

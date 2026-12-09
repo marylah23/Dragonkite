@@ -25,8 +25,8 @@
   <table>
     <thead>
       <tr>
-       <th>Client</th><th>Vehicle</th><th>Destination</th><th>purpose</th><th>Collection</th> <th>Expected return</th><th>Returned</th>
-        <th class="num">Amount</th><th class="num">Balance</th><th>Status</th>
+        <th>Client</th><th>Vehicle</th><th>Destination</th><th>Purpose</th><th>Collection</th><th>Expected return</th><th>Returned</th>
+        <th class="num">Rental</th><th class="num">Car wash</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th>
       </tr>
     </thead>
     <tbody>
@@ -43,8 +43,21 @@
         <td>{{ booking.collection_date|date:"j M, g:i A" }}</td>
         <td>{{ booking.expected_return|date:"j M, g:i A" }}</td>
         <td>{% if booking.actual_return %}{{ booking.actual_return|date:"j M, g:i A" }}{% else %}<span class="muted">—</span>{% endif %}</td>
-        <td class="num">{% if booking.status == 'active' or booking.status == 'returned' %}{{ booking.amount|floatformat:"0g" }}{% else %}<span class="muted">—</span>{% endif %}</td>
-        <td class="num">{% if booking.status == 'active' or booking.status == 'returned' %}{{ booking.balance|floatformat:"0g" }}{% else %}<span class="muted">—</span>{% endif %}</td>
+
+        {% if booking.status == 'active' or booking.status == 'returned' %}
+        <td class="num">{{ booking.amount|floatformat:"0g" }}</td>
+        <td class="num">{{ booking.car_wash_fee|floatformat:"0g" }}</td>
+        <td class="num"><b>{{ booking.amount|add:booking.late_fee|add:booking.car_wash_fee|floatformat:"0g" }}</b>{% if booking.late_fee %}<br><span class="muted" style="font-size:12px;">incl. late fee {{ booking.late_fee|floatformat:"0g" }}</span>{% endif %}</td>
+        <td class="num">{{ booking.amount_paid|floatformat:"0g" }}</td>
+        <td class="num"><b>{{ booking.balance|floatformat:"0g" }}</b></td>
+        {% else %}
+        <td class="num"><span class="muted">—</span></td>
+        <td class="num"><span class="muted">—</span></td>
+        <td class="num"><span class="muted">—</span></td>
+        <td class="num"><span class="muted">—</span></td>
+        <td class="num"><span class="muted">—</span></td>
+        {% endif %}
+
         <td>
           {% if booking.status == 'returned' and booking.returned_late %}
             <span class="badge late">Returned late · {{ booking.late_text }}</span>
