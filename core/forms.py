@@ -1,9 +1,40 @@
 from django import forms
+from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 from django.utils import timezone
 
-from .models import Booking, Client, Expense, Payment, Vehicle
+from .models import (
+    Booking,
+    Client,
+    Expense,
+    InspectionDamage,
+    InspectionPhoto,
+    Payment,
+    Vehicle,
+    VehicleInspection,
+)
+
+
+INSPECTION_CHECKLIST = {
+    'exterior': [
+        'Front bumper', 'Rear bumper', 'Bonnet', 'Roof', 'Windscreen',
+        'Rear window', 'Front headlights', 'Rear lights', 'Side mirrors',
+        'Front doors', 'Rear doors', 'Vehicle body panels', 'Tyres',
+        'Wheels and rims', 'Number plates',
+    ],
+    'interior': [
+        'Dashboard', 'Seats', 'Seat belts', 'Steering wheel', 'Floor mats',
+        'Air conditioning', 'Audio system', 'Windows', 'Door locks',
+        'Interior lights', 'Boot or luggage compartment', 'Spare tyre',
+        'Jack and wheel spanner', 'Other supplied accessories',
+    ],
+    'mechanical': [
+        'Engine condition', 'Brakes', 'Steering', 'Transmission', 'Battery',
+        'Warning lights', 'Wipers', 'Indicators', 'Horn',
+        'General roadworthiness observations',
+    ],
+}
 
 
 class ClientForm(forms.ModelForm):
@@ -182,3 +213,98 @@ class VoidPaymentForm(forms.Form):
         label='Why is this payment being voided?',
         help_text='For example: wrong amount typed, wrong booking, duplicate entry.',
     )
+
+
+class VehicleInspectionForm(forms.ModelForm):
+    class Meta:
+        model = VehicleInspection
+        fields = [
+            'booking', 'vehicle', 'inspection_type', 'inspection_date',
+            'odometer_reading', 'fuel_level', 'overall_condition',
+            'status', 'notes', 'roadworthiness_notes',
+        ]
+        labels = {
+            'inspection_date': 'Inspection date and time',
+            'odometer_reading': 'Odometer reading',
+            'fuel_level': 'Fuel level',
+            'roadworthiness_notes': 'Visual mechanical / roadworthiness observations',
+        }
+        help_texts = {
+            'roadworthiness_notes': (
+                'Record visual observations only. This is not a certified mechanical examination.'
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['booking'].queryset = Booking.objects.select_related(
+            'client', 'vehicle'
+        ).order_by('-collection_date')
+        self.fields['booking'].label_from_instance = lambda b: (
+            f"{b.reference if hasattr(b, 'reference') else b.pk} · "
+            f"{b.client.full_name} · {b.vehicle.registration_number}"
+        )
+        self.fields['vehicle'].queryset = Vehicle.objects.select_related('owner').order_by(
+            'registration_number'
+        )
+        self.fields['status'].choices = [
+            ('pending', 'Pending'),
+            ('in_progress', 'In Progress'),
+            ('completed', 'Completed'),
+            ('requires_review', 'Requires Review'),
+        ]
+        if not self.instance.pk:
+            self.fields['status'].initial = 'in_progress'
+
+    def clean(self):
+        cleaned = super().clean()
+        booking = cleaned.get('booking')
+        vehicle = cleaned.get('vehicle')
+        inspection_type = cleaned.get('inspection_type')
+        if booking and vehicle and booking.vehicle_id != vehicle.pk:
+            raise ValidationError(
+                'The selected vehicle does not belong to the selected booking.'
+            )
+        if booking and inspection_type == 'post_hire':
+            pre = VehicleInspection.objects.filter(
+                booking=booking,
+                inspection_type='pre_hire',
+            )
+            if self.instance.pk:
+                pre = pre.exclude(pk=self.instance.pk)
+            if not pre.exists():
+                raise ValidationError(
+                    'A pre-hire inspection must exist before creating a post-hire inspection.'
+                )
+        return cleaned
+
+
+class InspectionDamageForm(forms.ModelForm):
+    class Meta:
+        model = InspectionDamage
+        fields = [
+            'description', 'location', 'severity',
+            'existed_before_rental', 'newly_identified', 'remarks',
+        ]
+        widgets = {
+            'description': forms.TextInput(attrs={'placeholder': 'Describe the damage'}),
+            'location': forms.TextInput(attrs={'placeholder': 'For example: front left door'}),
+            'remarks': forms.Textarea(attrs={'rows': 3}),
+        }
+
+
+class InspectionPhotoForm(forms.ModelForm):
+    class Meta:
+        model = InspectionPhoto
+        fields = ['image', 'category', 'description']
+
+    def clean_image(self):
+        image = self.cleaned_data.get('image')
+        if not image:
+            return image
+        allowed_types = {'image/jpeg', 'image/png', 'image/webp'}
+        if getattr(image, 'content_type', None) not in allowed_types:
+            raise ValidationError('Upload a JPEG, PNG or WebP photograph.')
+        if image.size > 10 * 1024 * 1024:
+            raise ValidationError('Photographs must be 10 MB or smaller.')
+        return image

@@ -339,4 +339,226 @@ class Expense(models.Model):
             models.Index(fields=['vehicle', 'date'], name='expense_vehicle_date_idx'),
         ]
 
-    
+
+class VehicleInspection(models.Model):
+    INSPECTION_TYPES = [
+        ('pre_hire', 'Pre-Hire Inspection'),
+        ('post_hire', 'Post-Hire Inspection'),
+    ]
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('in_progress', 'In Progress'),
+        ('completed', 'Completed'),
+        ('requires_review', 'Requires Review'),
+        ('approved', 'Approved'),
+    ]
+    CONDITION_CHOICES = [
+        ('excellent', 'Excellent'),
+        ('good', 'Good'),
+        ('fair', 'Fair'),
+        ('poor', 'Poor'),
+    ]
+    FUEL_CHOICES = [
+        ('full', 'Full'),
+        ('three_quarters', '3/4'),
+        ('half', '1/2'),
+        ('quarter', '1/4'),
+        ('empty', 'Empty'),
+    ]
+
+    reference = models.CharField(max_length=30, unique=True, editable=False)
+    booking = models.ForeignKey(
+        Booking, on_delete=models.PROTECT, related_name='inspections'
+    )
+    vehicle = models.ForeignKey(
+        Vehicle, on_delete=models.PROTECT, related_name='inspections'
+    )
+    inspection_type = models.CharField(max_length=20, choices=INSPECTION_TYPES)
+    inspection_date = models.DateTimeField(default=timezone.now)
+    inspector = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='vehicle_inspections',
+    )
+    odometer_reading = models.PositiveIntegerField(null=True, blank=True)
+    fuel_level = models.CharField(max_length=20, choices=FUEL_CHOICES, blank=True)
+    overall_condition = models.CharField(
+        max_length=20, choices=CONDITION_CHOICES, default='good'
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    notes = models.TextField(blank=True)
+    roadworthiness_notes = models.TextField(
+        blank=True,
+        help_text='Visual observations only; not a certified mechanical examination.',
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reviewed_vehicle_inspections',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='approved_vehicle_inspections',
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['booking', 'inspection_type'],
+                name='unique_inspection_per_booking_type',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['vehicle', 'inspection_date'], name='inspection_vehicle_date_idx'),
+            models.Index(fields=['status', 'inspection_type'], name='inspection_status_type_idx'),
+        ]
+        ordering = ['-inspection_date', '-pk']
+
+    def __str__(self):
+        return f"{self.reference} - {self.vehicle.registration_number}"
+
+    def clean(self):
+        if self.vehicle_id and self.booking_id:
+            if self.booking.vehicle_id != self.vehicle_id:
+                raise ValidationError({
+                    'vehicle': 'The selected vehicle does not belong to this booking.',
+                })
+        if self.inspection_type == 'post_hire' and self.booking_id:
+            if not VehicleInspection.objects.filter(
+                booking=self.booking,
+                inspection_type='pre_hire',
+            ).exclude(pk=self.pk).exists():
+                raise ValidationError({
+                    'inspection_type': 'A pre-hire inspection is required before a post-hire inspection.',
+                })
+
+    def save(self, *args, **kwargs):
+        if not self.reference:
+            date = timezone.localdate(self.inspection_date)
+            prefix = f"VI-{date:%Y%m%d}-"
+            last = VehicleInspection.objects.filter(reference__startswith=prefix).order_by('-reference').first()
+            sequence = 1
+            if last:
+                try:
+                    sequence = int(last.reference.rsplit('-', 1)[1]) + 1
+                except (TypeError, ValueError):
+                    pass
+            self.reference = f"{prefix}{sequence:04d}"
+        super().save(*args, **kwargs)
+
+    @property
+    def is_locked(self):
+        return self.status == 'approved'
+
+
+class InspectionItem(models.Model):
+    CONDITION_CHOICES = [
+        ('good', 'Good condition'),
+        ('minor', 'Minor damage'),
+        ('major', 'Major damage'),
+        ('na', 'Not applicable'),
+    ]
+    CATEGORY_CHOICES = [
+        ('exterior', 'Exterior'),
+        ('interior', 'Interior'),
+        ('mechanical', 'Mechanical / Operational'),
+    ]
+
+    inspection = models.ForeignKey(
+        VehicleInspection, on_delete=models.CASCADE, related_name='items'
+    )
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES)
+    name = models.CharField(max_length=100)
+    condition = models.CharField(max_length=20, choices=CONDITION_CHOICES)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['inspection', 'category', 'name'],
+                name='unique_inspection_checklist_item',
+            ),
+        ]
+        ordering = ['category', 'name']
+
+    def __str__(self):
+        return f"{self.name}: {self.get_condition_display()}"
+
+
+class InspectionDamage(models.Model):
+    SEVERITY_CHOICES = [
+        ('minor', 'Minor'),
+        ('major', 'Major'),
+        ('critical', 'Critical'),
+    ]
+    inspection = models.ForeignKey(
+        VehicleInspection, on_delete=models.CASCADE, related_name='damages'
+    )
+    description = models.CharField(max_length=300)
+    location = models.CharField(max_length=100)
+    severity = models.CharField(max_length=20, choices=SEVERITY_CHOICES)
+    existed_before_rental = models.BooleanField(default=False)
+    newly_identified = models.BooleanField(default=False)
+    remarks = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"{self.location}: {self.description}"
+
+
+def inspection_photo_upload(instance, filename):
+    return f"inspection-photos/{instance.inspection.reference}/{filename}"
+
+
+class InspectionPhoto(models.Model):
+    CATEGORY_CHOICES = [
+        ('front', 'Front view'),
+        ('rear', 'Rear view'),
+        ('left', 'Left side'),
+        ('right', 'Right side'),
+        ('interior', 'Interior'),
+        ('dashboard', 'Dashboard and odometer'),
+        ('existing_damage', 'Existing damage'),
+        ('new_damage', 'Newly identified damage'),
+        ('additional', 'Additional photographs'),
+    ]
+
+    inspection = models.ForeignKey(
+        VehicleInspection, on_delete=models.CASCADE, related_name='photos'
+    )
+    image = models.ImageField(upload_to=inspection_photo_upload)
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='additional')
+    description = models.CharField(max_length=200, blank=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+
+class InspectionAuditLog(models.Model):
+    inspection = models.ForeignKey(
+        VehicleInspection, on_delete=models.CASCADE, related_name='audit_logs'
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    action = models.CharField(max_length=100)
+    details = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']

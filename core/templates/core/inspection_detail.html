@@ -1,0 +1,127 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}{{ inspection.reference }}{% endblock %}
+{% block heading %}Inspection {{ inspection.reference }}{% endblock %}
+{% block action %}
+<div class="row-actions">
+  <button class="btn" type="button" onclick="window.print()">Print report</button>
+  <a class="btn" href="{% url 'inspection_pdf' inspection.pk %}" download>Download PDF</a>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+@media print{.tabs,.top .back,.top [block],button,.action{display:none!important}.wrap{padding:0}.card{break-inside:avoid}}
+.detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.detail-grid .card{padding:14px}
+.compare-table{width:100%;border-collapse:collapse}.compare-table th,.compare-table td{padding:9px;border-bottom:1px solid var(--line);text-align:left}.changed{color:#9B1C1C;font-weight:700}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}.gallery img{width:100%;height:180px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+@media(max-width:700px){.detail-grid{grid-template-columns:1fr}}
+</style>
+
+<div class="detail-grid">
+  <div class="card"><small class="muted">Vehicle</small><div><b>{{ inspection.vehicle.registration_number }}</b><br>{{ inspection.vehicle.make }} {{ inspection.vehicle.model_name }}</div></div>
+  <div class="card"><small class="muted">Booking / Customer</small><div><b>#{{ inspection.booking.pk }}</b><br>{{ inspection.booking.client.full_name }}</div></div>
+  <div class="card"><small class="muted">Inspector / Status</small><div>{{ inspection.inspector.get_full_name|default:inspection.inspector.username }}<br><span class="badge {% if inspection.status == 'approved' or inspection.status == 'completed' %}ok{% elif inspection.status == 'requires_review' %}late{% else %}info{% endif %}">{{ inspection.get_status_display }}</span></div></div>
+</div>
+
+<h2>Inspection information</h2>
+<div class="card" style="padding:16px;">
+  <b>{{ inspection.get_inspection_type_display }}</b> · {{ inspection.inspection_date|date:"j M Y, g:i A" }}<br>
+  <span class="muted">Odometer:</span> {% if inspection.odometer_reading is not None %}{{ inspection.odometer_reading }} km{% else %}—{% endif %}
+  &nbsp; <span class="muted">Fuel:</span> {{ inspection.get_fuel_level_display|default:"—" }}
+  &nbsp; <span class="muted">Overall condition:</span> {{ inspection.get_overall_condition_display }}
+</div>
+
+{% if previous %}
+<h2>Pre-hire / post-hire comparison</h2>
+<div class="card" style="padding:16px;">
+  <p><b>Previous odometer:</b> {{ previous.odometer_reading|default:"—" }} km &nbsp; <b>Current:</b> {{ inspection.odometer_reading|default:"—" }} km &nbsp; | &nbsp; <b>Previous fuel:</b> {{ previous.get_fuel_level_display|default:"—" }} &nbsp; <b>Current:</b> {{ inspection.get_fuel_level_display|default:"—" }}</p>
+  <div style="overflow-x:auto;">
+  <table class="compare-table">
+    <thead><tr><th>Checklist item</th><th>Pre-hire</th><th>Post-hire</th></tr></thead>
+    <tbody>
+    {% for row in comparison %}
+      <tr><td>{{ row.name }}</td><td>{% if row.previous %}{{ row.previous.get_condition_display }}{% else %}—{% endif %}</td><td class="{% if row.previous and row.current and row.previous.condition != row.current.condition %}changed{% endif %}">{% if row.current %}{{ row.current.get_condition_display }}{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<h2>Checklist results</h2>
+<div class="card">
+  <table>
+    <thead><tr><th>Category</th><th>Item</th><th>Condition</th><th>Notes</th></tr></thead>
+    <tbody>
+    {% for item in inspection.items.all %}
+      <tr><td>{{ item.get_category_display }}</td><td>{{ item.name }}</td><td class="{% if item.condition == 'minor' or item.condition == 'major' %}changed{% endif %}">{{ item.get_condition_display }}</td><td style="white-space:normal;">{{ item.notes|default:"—" }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="empty">No checklist records.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2>Damage and defect reports</h2>
+<div class="card" style="padding:16px;">
+  {% for row in damage_comparison %}
+  <div style="border-bottom:1px solid var(--line);padding:10px 0;">
+    <b>{{ row.damage.location }}</b> — {{ row.damage.description }}
+    <span class="badge {% if row.damage.severity == 'minor' %}info{% else %}late{% endif %}">{{ row.damage.get_severity_display }}</span>
+    {% if row.existing %}<span class="badge info">Existing / previously reported</span>{% else %}{% if row.damage.newly_identified %}<span class="badge late">Newly identified</span>{% endif %}{% endif %}
+    {% if row.damage.existed_before_rental %}<div class="muted" style="font-size:13px;">Marked as existing before the rental</div>{% endif %}
+    {% if row.damage.remarks %}<div class="muted" style="font-size:13px;">{{ row.damage.remarks }}</div>{% endif %}
+  </div>
+  {% empty %}<p class="muted">No damage or defect records reported.</p>{% endfor %}
+  <p class="muted" style="font-size:13px;">Damage findings are reviewed by management and do not automatically create customer charges or determine fault.</p>
+</div>
+
+<h2>Photographs</h2>
+<div class="gallery">
+  {% for photo in inspection.photos.all %}
+  <div>
+    <img src="{{ photo.image.url }}" alt="{{ photo.description|default:photo.get_category_display }}">
+    <div style="font-size:13px;margin-top:6px;">
+      <b>{{ photo.get_category_display }}</b>{% if photo.description %}<br><span class="muted">{{ photo.description }}</span>{% endif %}
+      {% if not inspection.is_locked %}
+      <form method="post" action="{% url 'delete_inspection_photo' inspection.pk photo.pk %}" style="margin-top:8px;" onsubmit="return confirm('Delete this photograph?');">
+        {% csrf_token %}
+        <button type="submit" class="clear" style="background:none;border:0;cursor:pointer;padding:0;">Delete photograph</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% empty %}<p class="muted">No photographs uploaded.</p>{% endfor %}
+</div>
+
+<h2>Notes and review</h2>
+<div class="card" style="padding:16px;">
+  <p><b>Inspection notes:</b> {{ inspection.notes|default:"—" }}</p>
+  <p><b>Visual roadworthiness observations:</b> {{ inspection.roadworthiness_notes|default:"—" }}</p>
+  <p class="muted" style="font-size:13px;">Visual observations only — not a certified mechanical examination.</p>
+  {% if inspection.reviewed_by %}<p>Reviewed by {{ inspection.reviewed_by.get_full_name|default:inspection.reviewed_by.username }} on {{ inspection.reviewed_at|date:"j M Y, g:i A" }}</p>{% endif %}
+  {% if inspection.approved_by %}<p>Approved by {{ inspection.approved_by.get_full_name|default:inspection.approved_by.username }} on {{ inspection.approved_at|date:"j M Y, g:i A" }}</p>{% endif %}
+</div>
+
+<div style="margin-top:18px;">
+  {% if not inspection.is_locked %}
+  <a class="btn" href="{% url 'edit_inspection' inspection.pk %}">Edit inspection</a>
+  {% if is_admin %}
+  <form method="post" action="{% url 'review_inspection' inspection.pk %}" style="display:inline;margin-left:8px;">{% csrf_token %}<button class="btn" type="submit">Mark for review</button></form>
+  <form method="post" action="{% url 'approve_inspection' inspection.pk %}" style="display:inline;margin-left:8px;">{% csrf_token %}<button class="btn" type="submit">Approve inspection</button></form>
+  {% endif %}
+  {% else %}
+  <span class="badge ok">Approved records are locked</span>
+  {% endif %}
+</div>
+
+<h2>Audit history</h2>
+<div class="card">
+  <table><thead><tr><th>Date</th><th>User</th><th>Action</th><th>Details</th></tr></thead><tbody>
+  {% for log in inspection.audit_logs.all %}
+  <tr><td>{{ log.created_at|date:"j M Y, g:i A" }}</td><td>{{ log.user.get_full_name|default:log.user.username|default:"—" }}</td><td>{{ log.action }}</td><td>{{ log.details|default:"—" }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="empty">No audit history.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endblock %}

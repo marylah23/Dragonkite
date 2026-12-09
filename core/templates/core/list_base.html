@@ -111,6 +111,7 @@
       <a href="{% url 'booking_list' %}" {% if request.resolver_match.url_name == 'booking_list' %}class="on"{% endif %}>Bookings &amp; Leases</a>
       <a href="{% url 'payment_list' %}" {% if request.resolver_match.url_name == 'payment_list' %}class="on"{% endif %}>Payments</a>
       <a href="{% url 'returns_list' %}" {% if request.resolver_match.url_name == 'returns_list' %}class="on"{% endif %}>Returns &amp; Collection</a>
+      <a href="{% url 'inspection_dashboard' %}" {% if 'inspection' in request.resolver_match.url_name %}class="on"{% endif %}>Inspections</a>
     </nav>
 
     {% for message in messages %}
