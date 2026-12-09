@@ -24,7 +24,7 @@
         </td>
         <td>{% if p.user.is_active %}<span class="badge ok">Active</span>{% else %}<span class="badge late">Deactivated</span>{% endif %}</td>
         <td>{{ p.user.last_login|date:"j M, g:i A"|default:"Never" }}</td>
-        <td style="display:flex; gap:10px; align-items:center;">
+        <td class="row-actions">
           <a class="chip" href="{% url 'reset_staff_password' p.user.pk %}">Reset password</a>
           {% if not p.is_me and not p.user.is_superuser %}<a class="chip" href="{% url 'change_staff_role' p.user.pk %}">Change role</a>{% endif %}
           {% if not p.is_me and not p.user.is_superuser %}

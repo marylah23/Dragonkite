@@ -22,7 +22,7 @@
         <td>{{ e.description|default:"—" }}</td>
         <td class="num">{{ e.amount|floatformat:"0g" }}</td>
         <td>{% if e.recorded_by %}{{ e.recorded_by.username }}{% else %}<span class="muted">—</span>{% endif %}</td>
-        <td style="display:flex; gap:10px; align-items:center;">
+        <td class="row-actions">
           <a class="chip" href="{% url 'edit_expense' e.pk %}">Edit</a>
           <form method="post" action="{% url 'delete_expense' e.pk %}" style="margin:0;" onsubmit="return confirm('Delete this expense? This cannot be undone.');">
             {% csrf_token %}
