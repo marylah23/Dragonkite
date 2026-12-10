@@ -156,6 +156,9 @@ def admin_dashboard(request):
             owner_due = agreement.amount_due(t['revenue'], t['days'])
             net = t['revenue'] - owner_due - spent
             owners_due += owner_due
+        elif vehicle.owner.is_business:
+            owner_due = 0
+            net = t['revenue'] - spent
         else:
             missing_agreements += 1
             unassigned_revenue += t['revenue']
@@ -593,7 +596,7 @@ def owner_list(request):
 
 @role_required(is_admin)
 def register_owner(request):
-    OwnerForm = modelform_factory(Owner, fields=['full_name', 'phone'])
+    OwnerForm = modelform_factory(Owner, fields=['full_name', 'phone', 'is_business'])
     if request.method == 'POST':
         form = OwnerForm(request.POST)
         if form.is_valid():
@@ -776,14 +779,14 @@ def build_report(first):
             owner_due = agreement.amount_due(t['revenue'], t['days'])
             net = t['revenue'] - owner_due - spent
             owners_due += owner_due
-            entry = owners.setdefault(vehicle.owner_id, {'owner': vehicle.owner, 'due': 0, 'vehicles': 0})
-            entry['due'] += owner_due
-            entry['vehicles'] += 1
+        elif vehicle.owner.is_business:
+            owner_due = 0
+            net = t['revenue'] - spent
         else:
             missing_agreements += 1
             unassigned_revenue += t['revenue']
             unassigned_expenses += spent
-
+            
         vehicle_rows.append({
             'vehicle': vehicle,
             'bookings': t['bookings'],
@@ -992,7 +995,7 @@ def edit_vehicle(request, pk):
 @role_required(is_admin)
 def edit_owner(request, pk):
     owner = get_object_or_404(Owner, pk=pk)
-    OwnerForm = modelform_factory(Owner, fields=['full_name', 'phone'])
+    OwnerForm = modelform_factory(Owner, fields=['full_name', 'phone', 'is_business'])
     if request.method == 'POST':
         form = OwnerForm(request.POST, instance=owner)
         if form.is_valid():

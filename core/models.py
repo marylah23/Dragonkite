@@ -46,8 +46,9 @@ def format_duration(delta):
 
 # owner table
 class Owner(models.Model):
-    full_name = models.CharField(max_length=100)
-    phone = models.CharField(max_length=20)
+    full_name = models.CharField(max_length=120)
+    phone = models.CharField(max_length=30, blank=True)
+    is_business = models.BooleanField(default=False, help_text="Tick for the company itself (cars it owns outright)")
 
     def __str__(self):
         return self.full_name
