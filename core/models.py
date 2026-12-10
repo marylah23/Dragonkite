@@ -7,8 +7,26 @@ from django.db.models import F, Q
 from django.db.models.functions import Lower
 from decimal import Decimal
 import math
+from urllib.parse import quote
 
 CAR_WASH_FEE = 300  # KSh per booking
+
+WHATSAPP_THANKS = (
+    "Hello {name}, thank you for choosing Dragonkite Kenya Ltd. "
+    "We wish you a safe journey in the {vehicle}! Safari njema."
+)
+
+
+def whatsapp_number(phone):
+    """Turn a Kenyan phone number into the 254... format that WhatsApp needs."""
+    digits = ''.join(ch for ch in (phone or '') if ch.isdigit())
+    if digits.startswith('254') and len(digits) == 12:
+        return digits
+    if digits.startswith('0') and len(digits) == 10:
+        return '254' + digits[1:]
+    if len(digits) == 9 and digits[0] in '17':
+        return '254' + digits
+    return ''
 
 
 def format_duration(delta):
@@ -52,6 +70,7 @@ class Vehicle(models.Model):
                 name='unique_vehicle_registration_ci',
             ),
         ]
+
     @property
     def photo_slug(self):
         return self.registration_number.strip().lower().replace(' ', '-')
@@ -185,6 +204,18 @@ class Booking(models.Model):
     def amount(self):
         return self.days * self.daily_rate
 
+    @property
+    def whatsapp_url(self):
+        number = whatsapp_number(self.client.phone)
+        if not number:
+            return ''
+        first_name = (self.client.full_name.split() or ['there'])[0].title()
+        text = WHATSAPP_THANKS.format(
+            name=first_name,
+            vehicle=f"{self.vehicle.make} {self.vehicle.model_name}",
+        )
+        return f"https://wa.me/{number}?text={quote(text, safe='')}"
+
     def clean(self):
         from .services import booking_conflicts
 
@@ -222,6 +253,7 @@ class Booking(models.Model):
     def balance(self):
         return self.amount + self.late_fee + self.car_wash_fee - self.amount_paid
 
+    
 
 # owner agreement table
 class OwnerAgreement(models.Model):
