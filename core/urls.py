@@ -61,6 +61,7 @@ urlpatterns = [
     path('bookings/', views.booking_list, name='booking_list'),
     path('bookings/new/', views.new_booking, name='new_booking'),
     path('bookings/<int:pk>/edit/', views.edit_booking, name='edit_booking'),
+    path('bookings/<int:pk>/extend/', views.extend_booking, name='extend_booking'),
     path('bookings/<int:pk>/pickup/', views.pick_up_booking, name='pick_up_booking'),
     path('bookings/<int:pk>/cancel/', views.cancel_booking, name='cancel_booking'),
     path('bookings/<int:pk>/cancel-active/', views.cancel_active_booking, name='cancel_active_booking'),

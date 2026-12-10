@@ -1869,3 +1869,36 @@ class ChangePasswordView(SuccessMessageMixin, auth_views.PasswordChangeView):
         'button': 'Save new password',
         'back_url': reverse_lazy('after_login'),
     }
+
+@role_required(is_employee)
+def extend_booking(request, pk):
+    from .forms import BookingExtensionForm
+
+    booking = get_object_or_404(
+        Booking.objects.select_related('client', 'vehicle'),
+        pk=pk,
+        status__in=['reserved', 'active'],
+    )
+    old_return = booking.expected_return
+
+    if request.method == 'POST':
+        form = BookingExtensionForm(request.POST, instance=booking)
+        if form.is_valid():
+            form.save()
+            messages.success(
+                request,
+                f'{booking.client} extended {booking.vehicle}. Return moved from '
+                f'{timezone.localtime(old_return):%d %b, %I:%M %p} to '
+                f'{timezone.localtime(booking.expected_return):%d %b, %I:%M %p}. '
+                f'Rental is now KSh {booking.amount:,.0f}.',
+            )
+            return redirect('booking_list')
+    else:
+        form = BookingExtensionForm(instance=booking)
+
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Extend booking: {booking.client} · {booking.vehicle}',
+        'button': 'Save new return date',
+        'back_url': reverse('booking_list'),
+    })
