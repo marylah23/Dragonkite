@@ -70,4 +70,7 @@ urlpatterns = [
     path('expenses/new/', views.record_expense, name='record_expense'),
     path('expenses/<int:pk>/edit/', views.edit_expense, name='edit_expense'),
     path('expenses/<int:pk>/delete/', views.delete_expense, name='delete_expense'),
+    path('insurance/', views.insurance_list, name='insurance_list'),
+    path('insurance/add/', views.add_insurance, name='add_insurance'),
+    path('insurance/<int:pk>/edit/', views.edit_insurance, name='edit_insurance'),
 ]

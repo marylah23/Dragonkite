@@ -1,0 +1,59 @@
+{% extends 'core/list_base.html' %}
+
+{% block title %}Insurance{% endblock %}
+{% block heading %}Vehicle insurance{% endblock %}
+{% block action %}<a class="btn" href="{% url 'add_insurance' %}">+ Add insurance</a>{% endblock %}
+
+{% block content %}
+<div class="count">{{ policies|length }} polic{{ policies|length|pluralize:"y,ies" }} recorded</div>
+
+<div class="card">
+  {% if policies %}
+  <table>
+    <thead>
+      <tr>
+        <th>Vehicle</th><th>Insurance policy</th><th>Insurance company</th><th>Expiry date</th><th>Status</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in policies %}
+      <tr>
+        <td>{{ p.vehicle.make }} {{ p.vehicle.model_name }}<br><span class="muted">{{ p.vehicle.registration_number }}</span></td>
+        <td>{{ p.policy_number }}</td>
+        <td>{{ p.company }}</td>
+        <td>{{ p.expiry_date|date:"j M Y" }}</td>
+        <td>
+          {% if p.days_left < 0 %}
+            <span class="badge late">Expired</span>
+          {% elif p.days_left <= 30 %}
+            <span class="badge warn">Expires in {{ p.days_left }} day{{ p.days_left|pluralize }}</span>
+          {% else %}
+            <span class="badge ok">Active</span>
+          {% endif %}
+        </td>
+        <td><a class="muted" href="{% url 'edit_insurance' p.pk %}">Edit</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">No insurance recorded yet.</div>
+  {% endif %}
+</div>
+
+{% if uninsured %}
+<h3 style="margin:24px 0 8px;">No insurance recorded</h3>
+<div class="card">
+  <table>
+    <tbody>
+      {% for v in uninsured %}
+      <tr>
+        <td>{{ v.make }} {{ v.model_name }}<br><span class="muted">{{ v.registration_number }}</span></td>
+        <td><a class="muted" href="{% url 'add_insurance' %}?vehicle={{ v.pk }}">Add insurance</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

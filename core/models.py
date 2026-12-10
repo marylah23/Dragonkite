@@ -596,3 +596,21 @@ class InspectionAuditLog(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+
+
+class VehicleInsurance(models.Model):
+    vehicle = models.OneToOneField(Vehicle, on_delete=models.CASCADE, related_name='insurance')
+    company = models.CharField('Insurance company', max_length=120)
+    policy_number = models.CharField('Insurance policy', max_length=60)
+    expiry_date = models.DateField()
+
+    class Meta:
+        ordering = ['expiry_date']
+
+    @property
+    def days_left(self):
+        from django.utils import timezone
+        return (self.expiry_date - timezone.localdate()).days
+
+    def __str__(self):
+        return f'{self.vehicle} · {self.policy_number}'

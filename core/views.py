@@ -16,7 +16,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, F, Q
 from django.core.paginator import Paginator
-from django.forms import modelform_factory, modelformset_factory
+from django.forms import DateInput, modelform_factory, modelformset_factory
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -48,7 +48,7 @@ from .forms import (
 from .models import (
     Booking, Client, Expense, InspectionAuditLog, InspectionDamage,
     InspectionItem, InspectionPhoto, Owner, OwnerAgreement, Payment,
-    Vehicle, VehicleInspection,
+    Vehicle, VehicleInspection, VehicleInsurance,
 )
 from .services import booking_conflicts, busy_vehicle_ids, vehicle_available
 
@@ -1902,4 +1902,59 @@ def extend_booking(request, pk):
         'title': f'Extend booking: {booking.client} · {booking.vehicle}',
         'button': 'Save new return date',
         'back_url': reverse('booking_list'),
+    })
+
+
+InsuranceForm = modelform_factory(
+    VehicleInsurance,
+    fields=['vehicle', 'company', 'policy_number', 'expiry_date'],
+    widgets={'expiry_date': DateInput(format='%Y-%m-%d', attrs={'type': 'date'})},
+)
+
+
+@role_required(is_employee)
+def insurance_list(request):
+    policies = VehicleInsurance.objects.select_related('vehicle').order_by('expiry_date')
+    insured_ids = [p.vehicle_id for p in policies]
+    uninsured = Vehicle.objects.exclude(id__in=insured_ids).order_by('registration_number')
+    return render(request, 'core/insurance_list.html', {
+        'policies': policies,
+        'uninsured': uninsured,
+    })
+
+
+@role_required(is_employee)
+def add_insurance(request):
+    if request.method == 'POST':
+        form = InsuranceForm(request.POST)
+        if form.is_valid():
+            policy = form.save()
+            messages.success(request, f'Insurance saved for {policy.vehicle}.')
+            return redirect('insurance_list')
+    else:
+        form = InsuranceForm(initial={'vehicle': request.GET.get('vehicle')})
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': 'Add vehicle insurance',
+        'button': 'Save insurance',
+        'back_url': reverse('insurance_list'),
+    })
+
+
+@role_required(is_employee)
+def edit_insurance(request, pk):
+    policy = get_object_or_404(VehicleInsurance, pk=pk)
+    if request.method == 'POST':
+        form = InsuranceForm(request.POST, instance=policy)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'Insurance updated for {policy.vehicle}.')
+            return redirect('insurance_list')
+    else:
+        form = InsuranceForm(instance=policy)
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Edit insurance: {policy.vehicle}',
+        'button': 'Save changes',
+        'back_url': reverse('insurance_list'),
     })
