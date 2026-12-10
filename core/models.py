@@ -204,14 +204,15 @@ class Booking(models.Model):
     def amount(self):
         return self.days * self.daily_rate
 
+
     @property
     def whatsapp_url(self):
         number = whatsapp_number(self.client.phone)
         if not number:
             return ''
-        first_name = (self.client.full_name.split() or ['there'])[0].title()
+        full_name = self.client.full_name.strip().title() or 'there'
         text = WHATSAPP_THANKS.format(
-            name=first_name,
+            name=full_name,
             vehicle=f"{self.vehicle.make} {self.vehicle.model_name}",
         )
         return f"https://wa.me/{number}?text={quote(text, safe='')}"
