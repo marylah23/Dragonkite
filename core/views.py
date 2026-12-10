@@ -906,7 +906,7 @@ def edit_client(request, pk):
     })
 
 
-@role_required(is_admin)
+@role_required(is_employee)
 def edit_booking(request, pk):
     booking = get_object_or_404(Booking, pk=pk, status__in=['reserved', 'active'])
     if request.method == 'POST':
