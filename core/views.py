@@ -812,9 +812,9 @@ def build_report(first):
     late_day_total = sum(b.late_day_charge for b in late_rows)
     late_total = late_day_total + late_fees_total
 
-    # Money actually received in this month, by payment method
+    # Money actually received in this month's bookings, by payment method
     by_method = {}
-    for p in Payment.objects.filter(paid_on__year=year, paid_on__month=month, voided=False):
+    for p in Payment.objects.filter(booking__in=month_bookings, voided=False):
         label = p.get_method_display()
         by_method[label] = by_method.get(label, 0) + p.amount
     collected = sum(by_method.values())
