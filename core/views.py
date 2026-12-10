@@ -118,7 +118,7 @@ def admin_dashboard(request):
             status__in=['active', 'returned'],
             collection_date__year=today.year,
             collection_date__month=today.month,
-        ).select_related('vehicle')
+        ).select_related('vehicle', 'client').prefetch_related('payments')
     )
 
     revenue = sum(b.amount for b in month_bookings)
@@ -189,15 +189,12 @@ def admin_dashboard(request):
         for i, w in enumerate(weeks)
     ]
 
-    # Money still owed: every booking that has started, minus what's been paid
+    # Money owed and money received, on this month's bookings only
     owing = []
     outstanding = 0
-    started = (
-        Booking.objects.filter(status__in=['active', 'returned'])
-        .select_related('client', 'vehicle')
-        .prefetch_related('payments')
-    )
-    for b in started:
+    received = 0
+    for b in month_bookings:
+        received += b.amount_paid
         if b.balance > 0:
             owing.append({'booking': b, 'balance': b.balance})
             outstanding += b.balance
@@ -223,6 +220,7 @@ def admin_dashboard(request):
         'late_fees_total': late_fees_total,
         'vehicle_rows': vehicle_rows,
         'week_bars': week_bars,
+        'received': received,
         'overdue': Booking.objects.filter(
             status='active', expected_return__lt=now
         ).select_related('client', 'vehicle'),
@@ -786,7 +784,7 @@ def build_report(first):
             missing_agreements += 1
             unassigned_revenue += t['revenue']
             unassigned_expenses += spent
-            
+
         vehicle_rows.append({
             'vehicle': vehicle,
             'bookings': t['bookings'],
