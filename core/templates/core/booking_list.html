@@ -32,11 +32,24 @@
     <tbody>
       {% for booking in bookings %}
       <tr>
-        <td>{{ booking.client.full_name }}{% if is_admin and booking.status != 'returned' and booking.status != 'cancelled' %}<br><a class="muted" style="font-size:12px;" href="{% url 'edit_booking' booking.pk %}">Edit</a>{% if booking.status == 'active' %}
-          <form method="post" action="{% url 'cancel_active_booking' booking.pk %}" style="display:inline; margin:0;" onsubmit="return confirm('Cancel this active booking? Only do this if it was created by mistake.');">
-            {% csrf_token %}
-            <button type="submit" class="muted" style="background:none; border:0; cursor:pointer; padding:0 0 0 8px; font-size:12px;">Cancel</button>
-          </form>{% endif %}{% endif %}</td>
+        <td>{{ booking.client.full_name }}
+          {% if booking.status == 'active' or booking.status == 'reserved' %}
+          <details style="margin-top:2px;">
+            <summary class="muted" style="cursor:pointer; font-size:12px;">Actions</summary>
+            <div style="margin-top:4px; font-size:12px; line-height:1.9;">
+              <a class="muted" style="display:block;" href="{% url 'extend_booking' booking.pk %}">Extend</a>
+              {% if booking.whatsapp_url %}<a href="{{ booking.whatsapp_url }}" target="_blank" rel="noopener" style="display:block; color:#128C7E;">WhatsApp</a>{% endif %}
+              <a class="muted" style="display:block;" href="{% url 'edit_booking' booking.pk %}">Edit</a>
+              {% if is_admin and booking.status == 'active' %}
+              <form method="post" action="{% url 'cancel_active_booking' booking.pk %}" style="margin:0;" onsubmit="return confirm('Cancel this active booking? Only do this if it was created by mistake.');">
+                {% csrf_token %}
+                <button type="submit" class="muted" style="background:none; border:0; cursor:pointer; padding:0; font-size:12px;">Cancel</button>
+              </form>
+              {% endif %}
+            </div>
+          </details>
+          {% endif %}
+        </td>
         <td>{{ booking.vehicle.make }} {{ booking.vehicle.model_name }}<br><span class="muted">{{ booking.vehicle.registration_number }}</span><br>
           {% for inspection in booking.inspections.all %}
             <a class="muted" style="font-size:12px;" href="{% url 'inspection_detail' inspection.pk %}">{{ inspection.reference }}</a>{% if not forloop.last %}<br>{% endif %}

@@ -64,6 +64,7 @@ urlpatterns = [
     path('bookings/', views.booking_list, name='booking_list'),
     path('bookings/new/', views.new_booking, name='new_booking'),
     path('bookings/<int:pk>/edit/', views.edit_booking, name='edit_booking'),
+    path('bookings/<int:pk>/extend/', views.extend_booking, name='extend_booking'),
     path('bookings/<int:pk>/pickup/', views.pick_up_booking, name='pick_up_booking'),
     path('bookings/<int:pk>/cancel/', views.cancel_booking, name='cancel_booking'),
     path('bookings/<int:pk>/cancel-active/', views.cancel_active_booking, name='cancel_active_booking'),
@@ -72,4 +73,7 @@ urlpatterns = [
     path('expenses/new/', views.record_expense, name='record_expense'),
     path('expenses/<int:pk>/edit/', views.edit_expense, name='edit_expense'),
     path('expenses/<int:pk>/delete/', views.delete_expense, name='delete_expense'),
+    path('insurance/', views.insurance_list, name='insurance_list'),
+    path('insurance/add/', views.add_insurance, name='add_insurance'),
+    path('insurance/<int:pk>/edit/', views.edit_insurance, name='edit_insurance'),
 ]

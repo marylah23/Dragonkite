@@ -7,8 +7,26 @@ from django.db.models import F, Q
 from django.db.models.functions import Lower
 from decimal import Decimal
 import math
+from urllib.parse import quote
 
 CAR_WASH_FEE = 300  # KSh per booking
+
+WHATSAPP_THANKS = (
+    "Hello {name}, thank you for choosing Dragonkite Kenya Ltd. "
+    "We wish you a safe journey in the {vehicle}! Safari njema."
+)
+
+
+def whatsapp_number(phone):
+    """Turn a Kenyan phone number into the 254... format that WhatsApp needs."""
+    digits = ''.join(ch for ch in (phone or '') if ch.isdigit())
+    if digits.startswith('254') and len(digits) == 12:
+        return digits
+    if digits.startswith('0') and len(digits) == 10:
+        return '254' + digits[1:]
+    if len(digits) == 9 and digits[0] in '17':
+        return '254' + digits
+    return ''
 
 
 def format_duration(delta):
@@ -28,8 +46,9 @@ def format_duration(delta):
 
 # owner table
 class Owner(models.Model):
-    full_name = models.CharField(max_length=100)
-    phone = models.CharField(max_length=20)
+    full_name = models.CharField(max_length=120)
+    phone = models.CharField(max_length=30, blank=True)
+    is_business = models.BooleanField(default=False, help_text="Tick for the company itself (cars it owns outright)")
 
     def __str__(self):
         return self.full_name
@@ -52,6 +71,7 @@ class Vehicle(models.Model):
                 name='unique_vehicle_registration_ci',
             ),
         ]
+
     @property
     def photo_slug(self):
         return self.registration_number.strip().lower().replace(' ', '-')
@@ -185,6 +205,19 @@ class Booking(models.Model):
     def amount(self):
         return self.days * self.daily_rate
 
+
+    @property
+    def whatsapp_url(self):
+        number = whatsapp_number(self.client.phone)
+        if not number:
+            return ''
+        full_name = self.client.full_name.strip().title() or 'there'
+        text = WHATSAPP_THANKS.format(
+            name=full_name,
+            vehicle=f"{self.vehicle.make} {self.vehicle.model_name}",
+        )
+        return f"https://wa.me/{number}?text={quote(text, safe='')}"
+
     def clean(self):
         from .services import booking_conflicts
 
@@ -222,6 +255,7 @@ class Booking(models.Model):
     def balance(self):
         return self.amount + self.late_fee + self.car_wash_fee - self.amount_paid
 
+    
 
 # owner agreement table
 class OwnerAgreement(models.Model):
@@ -604,3 +638,19 @@ class Notification(models.Model):
     @property
     def is_read(self):
         return self.read_at is not None
+class VehicleInsurance(models.Model):
+    vehicle = models.OneToOneField(Vehicle, on_delete=models.CASCADE, related_name='insurance')
+    company = models.CharField('Insurance company', max_length=120)
+    policy_number = models.CharField('Insurance policy', max_length=60)
+    expiry_date = models.DateField()
+
+    class Meta:
+        ordering = ['expiry_date']
+
+    @property
+    def days_left(self):
+        from django.utils import timezone
+        return (self.expiry_date - timezone.localdate()).days
+
+    def __str__(self):
+        return f'{self.vehicle} · {self.policy_number}'

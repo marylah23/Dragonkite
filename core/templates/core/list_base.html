@@ -88,6 +88,7 @@
     .badge.ok { background:#DCFCE7; color:#166534; }
     .badge.info { background:#E8EAF0; color:#2A2D35; }
     .badge.late { background:#FDE8E8; color:#9B1C1C; }
+    .badge.warn { background:#FEF3C7; color:#92400E; }
     th { background:#F0F1F4; }
     .tabs a.on { background:#16181D; color:#F5B335; border-color:#16181D; }
     .back:hover { color:#B87D00; }
@@ -112,6 +113,7 @@
       <a href="{% url 'payment_list' %}" {% if request.resolver_match.url_name == 'payment_list' %}class="on"{% endif %}>Payments</a>
       <a href="{% url 'returns_list' %}" {% if request.resolver_match.url_name == 'returns_list' %}class="on"{% endif %}>Returns &amp; Collection</a>
       <a href="{% url 'inspection_dashboard' %}" {% if 'inspection' in request.resolver_match.url_name %}class="on"{% endif %}>Inspections</a>
+      <a href="{% url 'insurance_list' %}" {% if 'insurance' in request.resolver_match.url_name %}class="on"{% endif %}>Insurance</a>
     </nav>
 
     {% for message in messages %}

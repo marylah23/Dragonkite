@@ -48,6 +48,7 @@
         <a href="{% url 'booking_list' %}">Bookings &amp; Leases</a>
         <a href="{% url 'payment_list' %}">Payments</a>
         <a href="{% url 'inspection_dashboard' %}">Inspections</a>
+        <a href="{% url 'insurance_list' %}">Insurance</a>
         <a href="{% url 'owner_list' %}">Owners &amp; contracts</a>
         <a href="{% url 'reports' %}">Reports</a>
         <a href="{% url 'staff_list' %}">Staff &amp; access</a>
@@ -101,6 +102,10 @@
           <div class="icon gold"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></div>
           <div><strong>{{ revenue|floatformat:"0g" }}</strong><small>Rental revenue (KSh)</small><a href="#">{{ month_name }}</a></div>
         </div>
+         <div class="stat">
+            <div class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" aria-hidden="true"><path d="M12 3v18M17 8H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H7"/></svg></div>
+            <div><strong>{{ received|floatformat:"0g" }}</strong><small>Amount received (KSh)</small><a href="#">{{ month_name }}</a></div>
+         </div>
         <div class="stat">
           <div class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 2h2v2h6V2h2v2h3v18H4V4h3zM6 9v11h12V9z"/></svg></div>
           <div><strong>{{ outstanding|floatformat:"0g" }}</strong><small>Outstanding payments (KSh)</small><a href="#">{{ owing_count }} booking{{ owing_count|pluralize }} owing</a></div>
@@ -112,6 +117,10 @@
         <div class="stat">
           <div class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" aria-hidden="true"><path d="M14 6l4 4-9 9H5v-4z"/></svg></div>
           <div><strong>{{ expenses_total|floatformat:"0g" }}</strong><small>Expenses (KSh)</small><a href="{% url 'record_expense' %}">+ Record an expense</a></div>
+        </div>
+        <div class="stat">
+          <div class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" aria-hidden="true"><path d="M12 3s6 6.2 6 10.5A6 6 0 016 13.5C6 9.2 12 3 12 3z"/></svg></div>
+          <div><strong>{{ car_wash_total|floatformat:"0g" }}</strong><small>Car wash fees (KSh)</small><a href="#">{{ month_name }}</a></div>
         </div>
         <div class="stat">
           <div class="icon gold"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0F1F4B" stroke-width="2.5" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/></svg></div>

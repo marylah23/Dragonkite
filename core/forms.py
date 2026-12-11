@@ -308,3 +308,17 @@ class InspectionPhotoForm(forms.ModelForm):
         if image.size > 10 * 1024 * 1024:
             raise ValidationError('Photographs must be 10 MB or smaller.')
         return image
+
+
+class BookingExtensionForm(forms.ModelForm):
+    class Meta:
+        model = Booking
+        fields = ['expected_return']
+        labels = {'expected_return': 'New return date and time'}
+        help_texts = {'expected_return': 'Format: 2026-12-12 12:00. Must be later than the current return date.'}
+
+    def clean_expected_return(self):
+        new_return = self.cleaned_data['expected_return']
+        if new_return <= self.instance.expected_return:
+            raise forms.ValidationError('The new return date must be later than the current one.')
+        return new_return  

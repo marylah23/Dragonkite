@@ -16,7 +16,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, F, Q
 from django.core.paginator import Paginator
-from django.forms import modelform_factory, modelformset_factory
+from django.forms import DateInput, modelform_factory, modelformset_factory
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -56,6 +56,7 @@ from .services import (
     notify_staff,
     sync_operational_notifications,
     vehicle_available,
+    Vehicle, VehicleInspection, VehicleInsurance,
 )
 
 
@@ -190,7 +191,7 @@ def admin_dashboard(request):
             status__in=['active', 'returned'],
             collection_date__year=today.year,
             collection_date__month=today.month,
-        ).select_related('vehicle')
+        ).select_related('vehicle', 'client').prefetch_related('payments')
     )
 
     revenue = sum(b.amount for b in month_bookings)
@@ -228,6 +229,9 @@ def admin_dashboard(request):
             owner_due = agreement.amount_due(t['revenue'], t['days'])
             net = t['revenue'] - owner_due - spent
             owners_due += owner_due
+        elif vehicle.owner.is_business:
+            owner_due = 0
+            net = t['revenue'] - spent
         else:
             missing_agreements += 1
             unassigned_revenue += t['revenue']
@@ -258,15 +262,12 @@ def admin_dashboard(request):
         for i, w in enumerate(weeks)
     ]
 
-    # Money still owed: every booking that has started, minus what's been paid
+    # Money owed and money received, on this month's bookings only
     owing = []
     outstanding = 0
-    started = (
-        Booking.objects.filter(status__in=['active', 'returned'])
-        .select_related('client', 'vehicle')
-        .prefetch_related('payments')
-    )
-    for b in started:
+    received = 0
+    for b in month_bookings:
+        received += b.amount_paid
         if b.balance > 0:
             owing.append({'booking': b, 'balance': b.balance})
             outstanding += b.balance
@@ -292,6 +293,7 @@ def admin_dashboard(request):
         'late_fees_total': late_fees_total,
         'vehicle_rows': vehicle_rows,
         'week_bars': week_bars,
+        'received': received,
         'overdue': Booking.objects.filter(
             status='active', expected_return__lt=now
         ).select_related('client', 'vehicle'),
@@ -710,7 +712,7 @@ def owner_list(request):
 
 @role_required(is_admin)
 def register_owner(request):
-    OwnerForm = modelform_factory(Owner, fields=['full_name', 'phone'])
+    OwnerForm = modelform_factory(Owner, fields=['full_name', 'phone', 'is_business'])
     if request.method == 'POST':
         form = OwnerForm(request.POST)
         if form.is_valid():
@@ -893,9 +895,9 @@ def build_report(first):
             owner_due = agreement.amount_due(t['revenue'], t['days'])
             net = t['revenue'] - owner_due - spent
             owners_due += owner_due
-            entry = owners.setdefault(vehicle.owner_id, {'owner': vehicle.owner, 'due': 0, 'vehicles': 0})
-            entry['due'] += owner_due
-            entry['vehicles'] += 1
+        elif vehicle.owner.is_business:
+            owner_due = 0
+            net = t['revenue'] - spent
         else:
             missing_agreements += 1
             unassigned_revenue += t['revenue']
@@ -928,9 +930,9 @@ def build_report(first):
     late_day_total = sum(b.late_day_charge for b in late_rows)
     late_total = late_day_total + late_fees_total
 
-    # Money actually received in this month, by payment method
+    # Money actually received in this month's bookings, by payment method
     by_method = {}
-    for p in Payment.objects.filter(paid_on__year=year, paid_on__month=month, voided=False):
+    for p in Payment.objects.filter(booking__in=month_bookings, voided=False):
         label = p.get_method_display()
         by_method[label] = by_method.get(label, 0) + p.amount
     collected = sum(by_method.values())
@@ -1022,7 +1024,7 @@ def edit_client(request, pk):
     })
 
 
-@role_required(is_admin)
+@role_required(is_employee)
 def edit_booking(request, pk):
     booking = get_object_or_404(Booking, pk=pk, status__in=['reserved', 'active'])
     if request.method == 'POST':
@@ -1117,7 +1119,7 @@ def edit_vehicle(request, pk):
 @role_required(is_admin)
 def edit_owner(request, pk):
     owner = get_object_or_404(Owner, pk=pk)
-    OwnerForm = modelform_factory(Owner, fields=['full_name', 'phone'])
+    OwnerForm = modelform_factory(Owner, fields=['full_name', 'phone', 'is_business'])
     if request.method == 'POST':
         form = OwnerForm(request.POST, instance=owner)
         if form.is_valid():
@@ -2039,3 +2041,91 @@ class ChangePasswordView(SuccessMessageMixin, auth_views.PasswordChangeView):
         'button': 'Save new password',
         'back_url': reverse_lazy('after_login'),
     }
+
+@role_required(is_employee)
+def extend_booking(request, pk):
+    from .forms import BookingExtensionForm
+
+    booking = get_object_or_404(
+        Booking.objects.select_related('client', 'vehicle'),
+        pk=pk,
+        status__in=['reserved', 'active'],
+    )
+    old_return = booking.expected_return
+
+    if request.method == 'POST':
+        form = BookingExtensionForm(request.POST, instance=booking)
+        if form.is_valid():
+            form.save()
+            messages.success(
+                request,
+                f'{booking.client} extended {booking.vehicle}. Return moved from '
+                f'{timezone.localtime(old_return):%d %b, %I:%M %p} to '
+                f'{timezone.localtime(booking.expected_return):%d %b, %I:%M %p}. '
+                f'Rental is now KSh {booking.amount:,.0f}.',
+            )
+            return redirect('booking_list')
+    else:
+        form = BookingExtensionForm(instance=booking)
+
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Extend booking: {booking.client} · {booking.vehicle}',
+        'button': 'Save new return date',
+        'back_url': reverse('booking_list'),
+    })
+
+
+InsuranceForm = modelform_factory(
+    VehicleInsurance,
+    fields=['vehicle', 'company', 'policy_number', 'expiry_date'],
+    widgets={'expiry_date': DateInput(format='%Y-%m-%d', attrs={'type': 'date'})},
+)
+
+
+@role_required(is_employee)
+def insurance_list(request):
+    policies = VehicleInsurance.objects.select_related('vehicle').order_by('expiry_date')
+    insured_ids = [p.vehicle_id for p in policies]
+    uninsured = Vehicle.objects.exclude(id__in=insured_ids).order_by('registration_number')
+    return render(request, 'core/insurance_list.html', {
+        'policies': policies,
+        'uninsured': uninsured,
+    })
+
+
+@role_required(is_employee)
+def add_insurance(request):
+    if request.method == 'POST':
+        form = InsuranceForm(request.POST)
+        if form.is_valid():
+            policy = form.save()
+            messages.success(request, f'Insurance saved for {policy.vehicle}.')
+            return redirect('insurance_list')
+    else:
+        form = InsuranceForm(initial={'vehicle': request.GET.get('vehicle')})
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': 'Add vehicle insurance',
+        'button': 'Save insurance',
+        'back_url': reverse('insurance_list'),
+    })
+
+
+@role_required(is_employee)
+def edit_insurance(request, pk):
+    policy = get_object_or_404(VehicleInsurance, pk=pk)
+    if request.method == 'POST':
+        form = InsuranceForm(request.POST, instance=policy)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'Insurance updated for {policy.vehicle}.')
+            return redirect('insurance_list')
+    else:
+        form = InsuranceForm(instance=policy)
+    return render(request, 'core/form_page.html', {
+        'form': form,
+        'title': f'Edit insurance: {policy.vehicle}',
+        'button': 'Save changes',
+        'back_url': reverse('insurance_list'),
+    })
