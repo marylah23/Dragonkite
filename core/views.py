@@ -48,7 +48,7 @@ from .forms import (
 from .models import (
     Booking, Client, Expense, InspectionAuditLog, InspectionDamage,
     InspectionItem, InspectionPhoto, Owner, OwnerAgreement, Payment,
-    Vehicle, VehicleInspection, Notification,
+    Vehicle, VehicleInspection, VehicleInsurance, Notification,
 )
 from .services import (
     booking_conflicts,
@@ -56,7 +56,6 @@ from .services import (
     notify_staff,
     sync_operational_notifications,
     vehicle_available,
-    Vehicle, VehicleInspection, VehicleInsurance,
 )
 
 
@@ -977,7 +976,7 @@ def report_csv(request):
     response['Content-Disposition'] = f'attachment; filename="report-{data["month_value"]}.csv"'
     writer = csv.writer(response)
     writer.writerow(['Vehicle performance', data['month_name']])
-    writer.writerow(['Vehicle', 'Owner', 'Bookings', 'Revenue', 'Owner payment', 'Expenses', 'Profit'])
+    writer.writerow(['Vehicle', 'Owner', 'Bookings', 'Revenue', 'Owner amount due', 'Expenses', 'Profit'])
     for r in data['vehicle_rows']:
         v = r['vehicle']
         writer.writerow([
@@ -996,12 +995,21 @@ def report_csv(request):
     writer.writerow(['Car wash fees', data['car_wash_total']])
     writer.writerow(['Rental + car wash', data['revenue'] + data['car_wash_total']])
     writer.writerow(['Late fees for extra hours', data['late_fees_total']])
+    writer.writerow(['Late charges', data['late_total']])
+    writer.writerow(['Expenses', data['expenses_total']])
+    writer.writerow(['Money collected', data['collected']])
     writer.writerow(['Net profit', data['net_profit']])
     writer.writerow([])
-    writer.writerow(['Owner payouts'])
+    writer.writerow(['Owner amounts due'])
     writer.writerow(['Owner', 'Vehicles', 'Amount due'])
     for o in data['owner_rows']:
         writer.writerow([o['owner'].full_name, o['vehicles'], o['due']])
+    writer.writerow([])
+    writer.writerow(['Payments collected by method'])
+    writer.writerow(['Method', 'Amount'])
+    for method, amount in data['by_method']:
+        writer.writerow([method, amount])
+    writer.writerow(['Total', data['collected']])
     return response
 
 

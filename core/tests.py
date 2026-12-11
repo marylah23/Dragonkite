@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -164,6 +164,30 @@ class BookingIntegrityTests(DragonkiteTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(second.collection_date, self.now + timedelta(days=4))
 
+    def test_edit_booking_cannot_reduce_charge_below_recorded_payments(self):
+        booking = self.booking(status='active')
+        Payment.objects.create(
+            booking=booking,
+            amount=Decimal('5000'),
+            method='mpesa',
+            recorded_by=self.employee,
+        )
+        self.test_client.force_login(self.admin)
+
+        response = self.test_client.post(reverse('edit_booking', args=[booking.pk]), {
+            'client': self.client.pk,
+            'vehicle': self.vehicle.pk,
+            'collection_date': booking.collection_date.strftime('%Y-%m-%d %H:%M'),
+            'expected_return': booking.expected_return.strftime('%Y-%m-%d %H:%M'),
+            'daily_rate': '1000',
+            'destination': 'Nairobi',
+            'purpose': 'Business',
+        })
+
+        booking.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(booking.daily_rate, Decimal('5000'))
+
     def test_new_booking_rechecks_conflict_inside_view(self):
         self.booking()
         self.client_login()
@@ -302,6 +326,74 @@ class PaymentIntegrityTests(DragonkiteTestCase):
         self.assertEqual(payment.voided_by, self.admin)
         self.assertEqual(booking.balance, balance_before + Decimal('1000'))
 
+    def test_full_and_partial_payment_recording_updates_reconciliation(self):
+        booking = self.booking(status='active', car_wash_fee=Decimal('0'))
+        self.client_login()
+
+        first = self.test_client.post(reverse('record_payment'), {
+            'booking': booking.pk,
+            'amount': '3000',
+            'method': 'mpesa',
+            'reference': 'PART-1',
+        })
+        second = self.test_client.post(reverse('record_payment'), {
+            'booking': booking.pk,
+            'amount': '2000',
+            'method': 'bank',
+            'reference': 'PART-2',
+        })
+        full = self.test_client.post(reverse('record_payment'), {
+            'booking': booking.pk,
+            'amount': '5000',
+            'method': 'cash',
+            'reference': 'FULL',
+        })
+
+        booking.refresh_from_db()
+        payments = Payment.objects.filter(booking=booking, voided=False)
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(second.status_code, 302)
+        self.assertEqual(full.status_code, 302)
+        self.assertEqual(payments.count(), 3)
+        self.assertEqual(
+            sum((payment.amount for payment in payments), Decimal('0')),
+            Decimal('10000'),
+        )
+        self.assertEqual(booking.amount_paid, Decimal('10000'))
+        self.assertEqual(booking.balance, Decimal('0'))
+
+    def test_voided_payment_is_excluded_after_partial_payments(self):
+        booking = self.booking(status='active')
+        first = Payment.objects.create(
+            booking=booking,
+            amount=Decimal('3000'),
+            method='mpesa',
+            recorded_by=self.employee,
+        )
+        voided = Payment.objects.create(
+            booking=booking,
+            amount=Decimal('2000'),
+            method='bank',
+            recorded_by=self.employee,
+        )
+        self.test_client.force_login(self.admin)
+
+        response = self.test_client.post(
+            reverse('void_payment', args=[voided.pk]),
+            {'reason': 'Wrong booking'},
+        )
+
+        booking.refresh_from_db()
+        first.refresh_from_db()
+        voided.refresh_from_db()
+        report = build_report(timezone.localdate().replace(day=1))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(voided.voided)
+        self.assertFalse(first.voided)
+        self.assertEqual(booking.amount_paid, Decimal('3000'))
+        self.assertEqual(booking.balance, Decimal('7300'))
+        self.assertEqual(report['collected'], Decimal('3000'))
+
     def test_payment_amount_must_be_positive(self):
         form = PaymentForm(data={
             'booking': self.booking(status='active').pk,
@@ -342,6 +434,312 @@ class FinancialReportTests(DragonkiteTestCase):
         self.assertEqual(data['owners_due'], Decimal('3000'))
         self.assertEqual(data['expenses_total'], Decimal('1000'))
         self.assertEqual(data['net_profit'], Decimal('6300'))
+
+    def test_dashboard_report_and_csv_reconcile_with_multiple_records(self):
+        agreement = OwnerAgreement.objects.create(
+            vehicle=self.vehicle,
+            basis='percentage',
+            rate=Decimal('30'),
+        )
+        booking = self.booking(
+            collection_date=self.now.replace(
+                day=1,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            expected_return=self.now.replace(
+                day=3,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            status='returned',
+            daily_rate=Decimal('5000'),
+            late_fee=Decimal('100'),
+            car_wash_fee=Decimal('300'),
+        )
+        Payment.objects.create(
+            booking=booking,
+            amount=Decimal('4000'),
+            paid_on=self.now,
+            method='mpesa',
+        )
+        Payment.objects.create(
+            booking=booking,
+            amount=Decimal('2000'),
+            paid_on=self.now,
+            method='bank',
+        )
+        Payment.objects.create(
+            booking=booking,
+            amount=Decimal('500'),
+            paid_on=self.now,
+            method='cash',
+            voided=True,
+            void_reason='Duplicate entry',
+        )
+        Expense.objects.create(
+            vehicle=self.vehicle,
+            category='service',
+            amount=Decimal('700'),
+            date=timezone.localdate(),
+            recorded_by=self.admin,
+        )
+        Expense.objects.create(
+            vehicle=self.vehicle,
+            category='repair',
+            amount=Decimal('300'),
+            date=timezone.localdate(),
+            recorded_by=self.admin,
+        )
+
+        report = build_report(timezone.localdate().replace(day=1))
+        self.test_client.force_login(self.admin)
+        dashboard_response = self.test_client.get(reverse('admin_dashboard'))
+        csv_response = self.test_client.get(
+            reverse('report_csv'),
+            {'month': timezone.localdate().strftime('%Y-%m')},
+        )
+
+        self.assertEqual(report['revenue'], Decimal('10000'))
+        self.assertEqual(report['late_fees_total'], Decimal('100'))
+        self.assertEqual(report['car_wash_total'], Decimal('300'))
+        self.assertEqual(report['expenses_total'], Decimal('1000'))
+        self.assertEqual(report['owners_due'], Decimal('3000'))
+        self.assertEqual(report['net_profit'], Decimal('6400'))
+        self.assertEqual(report['collected'], Decimal('6000'))
+        self.assertEqual(
+            agreement.amount_due(report['revenue'], booking.days),
+            Decimal('3000'),
+        )
+        self.assertContains(dashboard_response, 'Rental revenue (KSh)')
+        self.assertContains(dashboard_response, '>10,000<', html=False)
+        self.assertContains(dashboard_response, '>4,400<', html=False)
+        self.assertContains(dashboard_response, '>3,000<', html=False)
+        self.assertContains(dashboard_response, '>6,400<', html=False)
+        csv_content = csv_response.content.decode()
+        self.assertIn('Expenses,1000', csv_content)
+        self.assertIn('Money collected,6000', csv_content)
+        self.assertIn('Late charges,100', csv_content)
+        self.assertIn('M-Pesa,4000', csv_content)
+        self.assertIn('Bank transfer,2000', csv_content)
+
+    def test_cross_month_booking_remains_in_start_month(self):
+        booking = self.booking(
+            collection_date=timezone.make_aware(datetime(2026, 12, 31, 12)),
+            expected_return=timezone.make_aware(datetime(2027, 1, 2, 12)),
+            status='returned',
+            actual_return=timezone.make_aware(datetime(2027, 1, 2, 12)),
+            daily_rate=Decimal('5000'),
+            car_wash_fee=Decimal('0'),
+        )
+
+        december = build_report(datetime(2026, 12, 1).date())
+        january = build_report(datetime(2027, 1, 1).date())
+
+        self.assertEqual(december['revenue'], Decimal('10000'))
+        self.assertEqual(january['revenue'], Decimal('0'))
+        self.assertEqual(booking.amount, Decimal('10000'))
+
+    def test_early_return_and_cancelled_booking_use_existing_rules(self):
+        returned = self.booking(
+            collection_date=self.now.replace(
+                day=1,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            expected_return=self.now.replace(
+                day=3,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            actual_return=self.now.replace(
+                day=2,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            status='returned',
+            daily_rate=Decimal('5000'),
+            car_wash_fee=Decimal('0'),
+        )
+        cancelled = self.booking(
+            collection_date=self.now.replace(
+                day=4,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            expected_return=self.now.replace(
+                day=6,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            status='cancelled',
+            daily_rate=Decimal('7000'),
+        )
+
+        data = build_report(timezone.localdate().replace(day=1))
+
+        self.assertEqual(returned.days, 1)
+        self.assertEqual(returned.amount, Decimal('5000'))
+        self.assertEqual(cancelled.status, 'cancelled')
+        self.assertEqual(data['revenue'], Decimal('5000'))
+
+    def test_expenses_are_recorded_and_appear_in_their_period(self):
+        self.test_client.force_login(self.admin)
+        first = self.test_client.post(reverse('record_expense'), {
+            'vehicle': self.vehicle.pk,
+            'category': 'service',
+            'amount': '700',
+            'date': '2026-12-10',
+            'description': 'Service',
+        })
+        second = self.test_client.post(reverse('record_expense'), {
+            'vehicle': self.vehicle.pk,
+            'category': 'repair',
+            'amount': '300',
+            'date': '2026-12-20',
+            'description': 'Repair',
+        })
+
+        december = build_report(datetime(2026, 12, 1).date())
+        january = build_report(datetime(2027, 1, 1).date())
+        expenses = Expense.objects.filter(
+            vehicle=self.vehicle,
+            date__year=2026,
+            date__month=12,
+        )
+
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(second.status_code, 302)
+        self.assertEqual(expenses.count(), 2)
+        self.assertEqual(
+            sum((expense.amount for expense in expenses), Decimal('0')),
+            Decimal('1000'),
+        )
+        self.assertEqual(december['expenses_total'], Decimal('1000'))
+        self.assertEqual(january['expenses_total'], Decimal('0'))
+
+    def test_existing_owner_agreement_types_calculate_as_configured(self):
+        per_day_vehicle = self.vehicle
+        monthly_owner = Owner.objects.create(
+            full_name='Monthly Owner',
+            phone='0700000001',
+        )
+        monthly_vehicle = Vehicle.objects.create(
+            registration_number='KBB 222B',
+            make='Nissan',
+            model_name='X-Trail',
+            owner=monthly_owner,
+        )
+        percentage_owner = Owner.objects.create(
+            full_name='Percentage Owner',
+            phone='0700000002',
+        )
+        percentage_vehicle = Vehicle.objects.create(
+            registration_number='KCC 333C',
+            make='Honda',
+            model_name='CR-V',
+            owner=percentage_owner,
+        )
+        OwnerAgreement.objects.create(
+            vehicle=per_day_vehicle,
+            basis='per_day',
+            rate=Decimal('1000'),
+        )
+        OwnerAgreement.objects.create(
+            vehicle=monthly_vehicle,
+            basis='monthly',
+            rate=Decimal('5000'),
+        )
+        OwnerAgreement.objects.create(
+            vehicle=percentage_vehicle,
+            basis='percentage',
+            rate=Decimal('20'),
+        )
+        per_day_booking = self.booking(
+            collection_date=self.now.replace(
+                day=1,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            expected_return=self.now.replace(
+                day=3,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            status='returned',
+            daily_rate=Decimal('5000'),
+            car_wash_fee=Decimal('0'),
+        )
+        monthly_booking = self.booking(
+            vehicle=monthly_vehicle,
+            collection_date=self.now.replace(
+                day=4,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            expected_return=self.now.replace(
+                day=6,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            status='returned',
+            daily_rate=Decimal('5000'),
+            car_wash_fee=Decimal('0'),
+        )
+        percentage_booking = self.booking(
+            vehicle=percentage_vehicle,
+            collection_date=self.now.replace(
+                day=7,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            expected_return=self.now.replace(
+                day=9,
+                hour=10,
+                minute=0,
+                second=0,
+                microsecond=0,
+            ),
+            status='returned',
+            daily_rate=Decimal('5000'),
+            car_wash_fee=Decimal('0'),
+        )
+
+        data = build_report(timezone.localdate().replace(day=1))
+
+        self.assertEqual(per_day_booking.days, 2)
+        self.assertEqual(monthly_booking.days, 2)
+        self.assertEqual(percentage_booking.days, 2)
+        self.assertEqual(data['revenue'], Decimal('30000'))
+        self.assertEqual(data['owners_due'], Decimal('9000'))
+        self.assertEqual(
+            [row['owner_due'] for row in data['vehicle_rows'] if row['owner_due'] is not None],
+            [Decimal('2000'), Decimal('5000'), Decimal('2000')],
+        )
 
 
 class VehicleInspectionTests(DragonkiteTestCase):

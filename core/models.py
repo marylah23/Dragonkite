@@ -227,6 +227,11 @@ class Booking(models.Model):
         if self.expected_return <= self.collection_date:
             raise ValidationError('Expected return must be after the collection date.')
 
+        if self.pk and self.amount_paid > self.amount + self.late_fee + self.car_wash_fee:
+            raise ValidationError(
+                'The booking charge cannot be less than the payments already recorded.'
+            )
+
         if self.status in ('reserved', 'active'):
             clashes = booking_conflicts(
                 self.vehicle_id,
