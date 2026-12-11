@@ -70,10 +70,7 @@
         <form action="{% url 'search' %}" method="get" style="flex:1; display:flex; margin:0;">
           <input type="search" name="q" aria-label="Search" placeholder="Search clients, vehicles or bookings…" style="flex:1;">
         </form>
-        <div class="bell">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="#0F1F4B" aria-hidden="true"><path d="M12 22a2 2 0 002-2h-4a2 2 0 002 2zm6-6V11a6 6 0 00-5-5.9V4a1 1 0 00-2 0v1.1A6 6 0 006 11v5l-2 2v1h16v-1z"/></svg>
-          <i>{{ overdue|length }}</i>
-        </div>
+        {% include 'core/_notifications.html' %}
         <div class="today">{% now "D, M j, Y" %}</div>
       </div>
 
@@ -142,7 +139,7 @@
               <th>Owner</th>
               <th class="num">Bookings</th>
               <th class="num">Revenue</th>
-              <th class="num">Owner payment</th>
+              <th class="num">Owner amount due</th>
               <th class="num">Expenses</th>
               <th class="num">Profit</th>
             </tr>
@@ -176,7 +173,7 @@
           {% if missing_agreements %}
           <p style="margin: 12px 0 0;"><span class="badge warn">Check</span> {{ missing_agreements }} vehicle{{ missing_agreements|pluralize }} with no owner agreement. KSh {{ unassigned_revenue|floatformat:"0g" }} of revenue and KSh {{ unassigned_expenses|floatformat:"0g" }} of expenses are not included in the profit figure.</p>
           {% endif %}
-          <p style="margin: 12px 0 0; font-size: 13px;">Profit = revenue − owner payment − expenses + late fees for extra hours (KSh {{ late_fees_total|floatformat:"0g" }}) + car wash fees (KSh {{ car_wash_total|floatformat:"0g" }}). </p>
+          <p style="margin: 12px 0 0; font-size: 13px;">Profit = revenue − owner amount due − expenses + late fees for extra hours (KSh {{ late_fees_total|floatformat:"0g" }}) + car wash fees (KSh {{ car_wash_total|floatformat:"0g" }}). </p>
         </section>
 
         <section class="panel">
@@ -249,5 +246,6 @@
       </div>
     </main>
   </div>
+<script src="{% static 'core/js/notifications.js' %}" defer></script>
 </body>
 </html>
