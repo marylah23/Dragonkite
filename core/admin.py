@@ -2,7 +2,7 @@ from django.contrib import admin
 from .models import (
     Booking, Client, Expense, InspectionAuditLog, InspectionDamage,
     InspectionItem, InspectionPhoto, Owner, OwnerAgreement, Payment,
-    Vehicle, VehicleInspection,
+    Vehicle, VehicleInspection, Notification,
 )
 
 admin.site.register(Owner)
@@ -17,6 +17,7 @@ admin.site.register(InspectionItem)
 admin.site.register(InspectionDamage)
 admin.site.register(InspectionPhoto)
 admin.site.register(InspectionAuditLog)
+admin.site.register(Notification)
 
 
 # Register your models here.

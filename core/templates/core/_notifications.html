@@ -1,0 +1,71 @@
+<div class="notification-menu" data-notification-menu>
+  <button
+    class="bell"
+    type="button"
+    aria-label="Notifications"
+    aria-expanded="false"
+    aria-controls="notification-panel"
+    data-notification-toggle
+  >
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 22a2 2 0 002-2h-4a2 2 0 002 2zm6-6V11a6 6 0 00-5-5.9V4a1 1 0 00-2 0v1.1A6 6 0 006 11v5l-2 2v1h16v-1z"/>
+    </svg>
+    <span class="notification-badge" data-notification-count {% if not unread_notification_count %}hidden{% endif %}>{{ unread_notification_count }}</span>
+  </button>
+
+  <section
+    class="notification-panel"
+    id="notification-panel"
+    aria-label="Notifications"
+    data-notification-panel
+    data-notifications-url="{% url 'notifications' %}"
+    data-mark-all-url="{% url 'mark_all_notifications_read' %}"
+    hidden
+  >
+    <header class="notification-panel-header">
+      <div>
+        <strong>Notifications</strong>
+        <small data-notification-summary>
+          {% if unread_notification_count %}
+            {{ unread_notification_count }} unread
+          {% else %}
+            You are all caught up
+          {% endif %}
+        </small>
+      </div>
+      <button type="button" class="notification-text-button" data-mark-all {% if not unread_notification_count %}disabled{% endif %}>
+        Mark all read
+      </button>
+    </header>
+
+    <div class="notification-list" data-notification-list>
+      {% for notification in notifications %}
+      <article class="notification-item {% if not notification.is_read %}unread{% endif %}" data-notification-id="{{ notification.pk }}">
+        <a
+          class="notification-link"
+          href="{{ notification.target_url|default:'#' }}"
+          data-notification-link
+          data-read-url="{% url 'mark_notification_read' notification.pk %}"
+        >
+          <span class="notification-type">{{ notification.get_notification_type_display }}</span>
+          <strong>{{ notification.title }}</strong>
+          <span>{{ notification.message }}</span>
+          <time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|timesince }} ago</time>
+        </a>
+        {% if not notification.is_read %}
+        <button type="button" class="notification-read-button" data-mark-read="{% url 'mark_notification_read' notification.pk %}" aria-label="Mark {{ notification.title }} as read">Mark read</button>
+        {% endif %}
+      </article>
+      {% empty %}
+      <div class="notification-empty" data-notification-empty>
+        <strong>No notifications yet</strong>
+        <span>Updates about bookings, payments, returns and inspections will appear here.</span>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="notification-error" data-notification-error hidden role="alert">
+      Notifications could not be loaded. Please try again.
+    </div>
+  </section>
+</div>

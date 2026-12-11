@@ -48,9 +48,15 @@ from .forms import (
 from .models import (
     Booking, Client, Expense, InspectionAuditLog, InspectionDamage,
     InspectionItem, InspectionPhoto, Owner, OwnerAgreement, Payment,
-    Vehicle, VehicleInspection,
+    Vehicle, VehicleInspection, Notification,
 )
-from .services import booking_conflicts, busy_vehicle_ids, vehicle_available
+from .services import (
+    booking_conflicts,
+    busy_vehicle_ids,
+    notify_staff,
+    sync_operational_notifications,
+    vehicle_available,
+)
 
 
 def is_admin(user):
@@ -79,6 +85,65 @@ def landing(request):
     return render(request, 'core/landing.html')
 
 
+def _notification_payload(notification):
+    return {
+        'id': notification.pk,
+        'type': notification.get_notification_type_display(),
+        'title': notification.title,
+        'message': notification.message,
+        'target_url': notification.target_url,
+        'read_url': reverse('mark_notification_read', args=[notification.pk]),
+        'created_at': timezone.localtime(notification.created_at).isoformat(),
+        'read': notification.is_read,
+    }
+
+
+@role_required(is_employee)
+def notifications(request):
+    if request.method != 'GET':
+        return JsonResponse({'error': 'Method not allowed.'}, status=405)
+    notification_qs = Notification.objects.filter(recipient=request.user)
+    return JsonResponse({
+        'notifications': [
+            _notification_payload(notification)
+            for notification in notification_qs[:20]
+        ],
+        'unread_count': notification_qs.filter(read_at__isnull=True).count(),
+    })
+
+
+@role_required(is_employee)
+def mark_notification_read(request, pk):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed.'}, status=405)
+    notification = get_object_or_404(
+        Notification,
+        pk=pk,
+        recipient=request.user,
+    )
+    if notification.read_at is None:
+        notification.read_at = timezone.now()
+        notification.save(update_fields=['read_at'])
+    return JsonResponse({
+        'success': True,
+        'unread_count': Notification.objects.filter(
+            recipient=request.user,
+            read_at__isnull=True,
+        ).count(),
+    })
+
+
+@role_required(is_employee)
+def mark_all_notifications_read(request):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed.'}, status=405)
+    Notification.objects.filter(
+        recipient=request.user,
+        read_at__isnull=True,
+    ).update(read_at=timezone.now())
+    return JsonResponse({'success': True, 'unread_count': 0})
+
+
 @login_required
 def after_login(request):
     if is_admin(request.user):
@@ -90,6 +155,7 @@ def after_login(request):
 def employee_dashboard(request):
     now = timezone.now()
     today = timezone.localdate()
+    sync_operational_notifications()
 
     active_bookings = Booking.objects.filter(status='active')
     available_vehicles = Vehicle.objects.exclude(id__in=busy_vehicle_ids(now))
@@ -103,6 +169,11 @@ def employee_dashboard(request):
         'returns_today': active_bookings.filter(expected_return__date=today).count(),
         'upcoming_returns': active_bookings.select_related('client', 'vehicle').order_by('expected_return')[:8],
         'recent_bookings': Booking.objects.select_related('client', 'vehicle').prefetch_related('payments').order_by('-collection_date')[:8],
+        'notifications': Notification.objects.filter(recipient=request.user)[:8],
+        'unread_notification_count': Notification.objects.filter(
+            recipient=request.user,
+            read_at__isnull=True,
+        ).count(),
     }
     return render(request, 'core/employee_dashboard.html', context)
 
@@ -111,6 +182,7 @@ def employee_dashboard(request):
 def admin_dashboard(request):
     now = timezone.now()
     today = timezone.localdate()
+    sync_operational_notifications()
 
     # Bookings that earn money this month (reserved and cancelled ones do not)
     month_bookings = list(
@@ -226,6 +298,11 @@ def admin_dashboard(request):
         'late_returns': Booking.objects.filter(
             status='returned', actual_return__gt=F('expected_return')
         ).select_related('client', 'vehicle').order_by('-actual_return')[:5],
+        'notifications': Notification.objects.filter(recipient=request.user)[:8],
+        'unread_notification_count': Notification.objects.filter(
+            recipient=request.user,
+            read_at__isnull=True,
+        ).count(),
     }
     return render(request, 'core/admin_dashboard.html', context)
 
@@ -251,6 +328,14 @@ def record_payment(request):
                     payment.booking = booking
                     payment.recorded_by = request.user
                     payment.save()
+                    notify_staff(
+                        'payment',
+                        'Payment recorded',
+                        f'KSh {payment.amount:,.0f} was recorded for '
+                        f'{payment.booking.vehicle.registration_number}.',
+                        f'payment-recorded:{payment.pk}',
+                        reverse('payment_list'),
+                    )
                     messages.success(
                         request,
                         f'Payment of KSh {payment.amount:,.0f} recorded for {payment.booking.client}.',
@@ -276,6 +361,14 @@ def record_return(request):
                 booking.late_fee = form.cleaned_data['late_fee'] or 0
                 booking.status = 'returned'
                 booking.save()
+                notify_staff(
+                    'return',
+                    'Vehicle returned',
+                    f'{booking.vehicle.registration_number} was returned by '
+                    f'{booking.client.full_name}.',
+                    f'booking-returned:{booking.pk}',
+                    reverse('returns_list'),
+                )
                 if booking.returned_late:
                     messages.warning(
                         request,
@@ -351,6 +444,14 @@ def new_booking(request):
                     else:
                         booking.status = 'reserved'
                     booking.save()
+                    notify_staff(
+                        'booking',
+                        'New booking created',
+                        f'{booking.vehicle.registration_number} was booked for '
+                        f'{booking.client.full_name}.',
+                        f'booking-created:{booking.pk}',
+                        reverse('booking_list'),
+                    )
                     messages.success(
                         request,
                         f'Booking created: {booking.client} · {booking.vehicle} ({booking.get_status_display().lower()}).',
@@ -526,6 +627,14 @@ def pick_up_booking(request, pk):
             else:
                 booking.status = 'active'
                 booking.save()
+                notify_staff(
+                    'booking',
+                    'Vehicle collected',
+                    f'{booking.vehicle.registration_number} was collected for '
+                    f'{booking.client.full_name}.',
+                    f'booking-picked-up:{booking.pk}',
+                    reverse('booking_list'),
+                )
                 messages.success(
                     request,
                     f'{booking.client} collected {booking.vehicle}. Booking is now active.',
@@ -546,6 +655,14 @@ def cancel_booking(request, pk):
             )
             booking.status = 'cancelled'
             booking.save()
+            notify_staff(
+                'booking',
+                'Booking cancelled',
+                f'{booking.vehicle.registration_number} booking for '
+                f'{booking.client.full_name} was cancelled.',
+                f'booking-cancelled:{booking.pk}',
+                reverse('booking_list'),
+            )
         if booking.amount_paid > 0:
             messages.warning(
                 request,
@@ -926,6 +1043,14 @@ def edit_booking(request, pk):
                     )
                 else:
                     updated = form.save()
+                    notify_staff(
+                        'booking',
+                        'Booking updated',
+                        f'{updated.vehicle.registration_number} booking for '
+                        f'{updated.client.full_name} was updated.',
+                        f'booking-updated:{updated.pk}:{timezone.localdate().isoformat()}',
+                        reverse('booking_list'),
+                    )
                     messages.success(request, f'Booking updated: {updated.client} · {updated.vehicle}.')
                     return redirect('booking_list')
     else:
@@ -1060,6 +1185,14 @@ def void_payment(request, pk):
                 payment.voided_by = request.user
                 payment.voided_at = timezone.now()
                 payment.save()
+                notify_staff(
+                    'payment',
+                    'Payment voided',
+                    f'KSh {payment.amount:,.0f} for '
+                    f'{payment.booking.vehicle.registration_number} was voided.',
+                    f'payment-voided:{payment.pk}',
+                    reverse('payment_list'),
+                )
                 messages.success(
                     request,
                     f'Payment of KSh {payment.amount:,.0f} from {payment.booking.client} voided.',
@@ -1086,6 +1219,14 @@ def cancel_active_booking(request, pk):
             )
             booking.status = 'cancelled'
             booking.save()
+            notify_staff(
+                'booking',
+                'Active booking cancelled',
+                f'{booking.vehicle.registration_number} booking for '
+                f'{booking.client.full_name} was cancelled.',
+                f'active-booking-cancelled:{booking.pk}',
+                reverse('booking_list'),
+            )
         if booking.amount_paid > 0:
             messages.warning(
                 request,
@@ -1354,6 +1495,14 @@ def create_inspection(request):
                         'created',
                         f"Created {inspection.get_inspection_type_display()}.",
                     )
+                    notify_staff(
+                        'inspection',
+                        'Inspection submitted',
+                        f'{inspection.reference} was submitted for '
+                        f'{inspection.vehicle.registration_number}.',
+                        f'inspection-created:{inspection.pk}',
+                        reverse('inspection_detail', args=[inspection.pk]),
+                    )
                     messages.success(
                         request,
                         f'Inspection {inspection.reference} saved.',
@@ -1439,6 +1588,13 @@ def edit_inspection(request, pk):
                         photo.full_clean()
                         photo.save()
                     _log_inspection(inspection, request.user, 'edited', 'Inspection details or checklist updated.')
+                    notify_staff(
+                        'inspection',
+                        'Inspection updated',
+                        f'{inspection.reference} was updated.',
+                        f'inspection-edited:{inspection.pk}:{inspection.updated_at.isoformat()}',
+                        reverse('inspection_detail', args=[inspection.pk]),
+                    )
                     messages.success(request, f'Inspection {inspection.reference} updated.')
                     return redirect('inspection_detail', pk=inspection.pk)
             except ValidationError as exc:
@@ -1836,6 +1992,13 @@ def review_inspection(request, pk):
             'reviewed',
             'Marked for management review.',
         )
+        notify_staff(
+            'inspection',
+            'Inspection requires review',
+            f'{inspection.reference} requires management review.',
+            f'inspection-review:{inspection.pk}:{inspection.reviewed_at.isoformat()}',
+            reverse('inspection_detail', args=[inspection.pk]),
+        )
         messages.success(request, f'{inspection.reference} marked for review.')
     return redirect('inspection_detail', pk=inspection.pk)
 
@@ -1855,6 +2018,13 @@ def approve_inspection(request, pk):
             request.user,
             'approved',
             'Approved by an administrator.',
+        )
+        notify_staff(
+            'inspection',
+            'Inspection approved',
+            f'{inspection.reference} was approved.',
+            f'inspection-approved:{inspection.pk}:{inspection.approved_at.isoformat()}',
+            reverse('inspection_detail', args=[inspection.pk]),
         )
         messages.success(request, f'{inspection.reference} approved.')
     return redirect('inspection_detail', pk=inspection.pk)

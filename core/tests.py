@@ -5,21 +5,26 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth.models import Group
-from django.test import TestCase, Client as TestClient
+from django.test import TestCase, Client as TestClient, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import slugify
 from io import BytesIO
 from PIL import Image
 
-from .forms import BookingForm, InspectionPhotoForm, PaymentForm
+from .forms import (
+    BookingForm, InspectionPhotoForm, PaymentForm, INSPECTION_CHECKLIST,
+)
 from .models import (
     Booking, Client, Expense, InspectionDamage, InspectionItem, InspectionPhoto,
-    Owner, OwnerAgreement, Payment, Vehicle, VehicleInspection,
+    Notification, Owner, OwnerAgreement, Payment, Vehicle, VehicleInspection,
 )
-from .services import busy_vehicle_ids, vehicle_available
+from .services import busy_vehicle_ids, sync_operational_notifications, vehicle_available
+from .services import notify_staff
 from .views import build_report
 
 
+@override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
 class DragonkiteTestCase(TestCase):
     def setUp(self):
         self.test_client = TestClient()
@@ -528,3 +533,269 @@ class VehicleInspectionTests(DragonkiteTestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertFalse(InspectionPhoto.objects.filter(pk=photo.pk).exists())
+
+
+class NotificationTests(DragonkiteTestCase):
+    def notification(self, recipient=None, event_key='test-event'):
+        return Notification.objects.create(
+            recipient=recipient or self.employee,
+            notification_type='booking',
+            title='Booking updated',
+            message='A booking was updated.',
+            target_url='/bookings/',
+            event_key=event_key,
+        )
+
+    def test_notification_api_returns_only_current_users_notifications(self):
+        own = self.notification()
+        self.notification(recipient=self.admin, event_key='admin-only')
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.get(reverse('notifications'))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['unread_count'], 1)
+        self.assertEqual([item['id'] for item in data['notifications']], [own.pk])
+        self.assertEqual(
+            data['notifications'][0]['read_url'],
+            reverse('mark_notification_read', args=[own.pk]),
+        )
+
+    def test_notification_api_rejects_non_staff_user(self):
+        user = get_user_model().objects.create_user(
+            username='unassigned',
+            password='Strong-Password-123',
+        )
+        self.test_client.force_login(user)
+
+        response = self.test_client.get(reverse('notifications'))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_notification_api_handles_no_notifications(self):
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.get(reverse('notifications'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['notifications'], [])
+        self.assertEqual(response.json()['unread_count'], 0)
+
+    def test_mark_individual_notification_read_updates_count(self):
+        notification = self.notification()
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.post(
+            reverse('mark_notification_read', args=[notification.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['success'])
+        self.assertEqual(response.json()['unread_count'], 0)
+        notification.refresh_from_db()
+        self.assertIsNotNone(notification.read_at)
+
+    def test_user_cannot_read_another_users_notification(self):
+        notification = self.notification(recipient=self.admin)
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.post(
+            reverse('mark_notification_read', args=[notification.pk])
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_read_status_persists_when_notifications_are_retrieved_again(self):
+        notification = self.notification()
+        self.test_client.force_login(self.employee)
+
+        mark_response = self.test_client.post(
+            reverse('mark_notification_read', args=[notification.pk])
+        )
+        get_response = self.test_client.get(reverse('notifications'))
+
+        self.assertEqual(mark_response.status_code, 200)
+        self.assertEqual(get_response.status_code, 200)
+        self.assertTrue(get_response.json()['notifications'][0]['read'])
+        self.assertEqual(get_response.json()['unread_count'], 0)
+
+    def test_notification_without_target_can_be_marked_read(self):
+        notification = self.notification()
+        notification.target_url = ''
+        notification.save(update_fields=['target_url'])
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.post(
+            reverse('mark_notification_read', args=[notification.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        notification.refresh_from_db()
+        self.assertIsNotNone(notification.read_at)
+
+    def test_mark_all_notifications_read(self):
+        self.notification(event_key='one')
+        self.notification(event_key='two')
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.post(reverse('mark_all_notifications_read'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['unread_count'], 0)
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.employee,
+                read_at__isnull=True,
+            ).count(),
+            0,
+        )
+
+    def test_notify_staff_deduplicates_repeated_events(self):
+        notify_staff(
+            'booking',
+            'Booking created',
+            'A booking was created.',
+            'booking-created:999',
+            '/bookings/',
+        )
+        notify_staff(
+            'booking',
+            'Booking created',
+            'A booking was created.',
+            'booking-created:999',
+            '/bookings/',
+        )
+
+        self.assertEqual(
+            Notification.objects.filter(event_key='booking-created:999').count(),
+            2,
+        )
+
+    def test_dashboard_uses_real_unread_count(self):
+        self.notification()
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.get(reverse('employee_dashboard'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-notification-count')
+        self.assertContains(response, '>1</span>', count=1)
+
+    def test_booking_edit_creates_notification(self):
+        booking = self.booking(status='reserved')
+        self.test_client.force_login(self.admin)
+
+        response = self.test_client.post(
+            reverse('edit_booking', args=[booking.pk]),
+            {
+                'client': self.client.pk,
+                'vehicle': self.vehicle.pk,
+                'collection_date': booking.collection_date.strftime('%Y-%m-%d %H:%M'),
+                'expected_return': booking.expected_return.strftime('%Y-%m-%d %H:%M'),
+                'daily_rate': '5500',
+                'destination': 'Nairobi',
+                'purpose': 'Business',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            Notification.objects.filter(
+                event_key__startswith=f'booking-updated:{booking.pk}:'
+            ).exists()
+        )
+
+    def test_payment_event_creates_notification(self):
+        booking = self.booking(status='active')
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.post(reverse('record_payment'), {
+            'booking': booking.pk,
+            'amount': '1000',
+            'method': 'mpesa',
+            'reference': 'NOTIFY-001',
+        })
+
+        self.assertEqual(response.status_code, 302)
+        notification = Notification.objects.get(
+            recipient=self.employee,
+            event_key__startswith='payment-recorded:',
+        )
+        self.assertEqual(notification.notification_type, 'payment')
+        self.assertEqual(notification.target_url, reverse('payment_list'))
+
+    def test_return_event_creates_notification(self):
+        booking = self.booking(status='active')
+        self.test_client.force_login(self.employee)
+
+        response = self.test_client.post(reverse('record_return'), {
+            'booking': booking.pk,
+            'actual_return': timezone.localtime(
+                booking.collection_date + timedelta(hours=1)
+            ).strftime('%Y-%m-%d %H:%M'),
+            'late_fee': '',
+            'condition_notes': 'No damage',
+        })
+
+        self.assertEqual(response.status_code, 302)
+        notification = Notification.objects.get(
+            recipient=self.employee,
+            event_key=f'booking-returned:{booking.pk}',
+        )
+        self.assertEqual(notification.notification_type, 'return')
+        self.assertEqual(notification.target_url, reverse('returns_list'))
+
+    def test_inspection_event_creates_notification(self):
+        booking = self.booking(status='active')
+        self.test_client.force_login(self.employee)
+        data = {
+            'booking': booking.pk,
+            'vehicle': self.vehicle.pk,
+            'inspection_type': 'pre_hire',
+            'inspection_date': timezone.localtime().strftime('%Y-%m-%d %H:%M'),
+            'odometer_reading': '1000',
+            'fuel_level': 'full',
+            'overall_condition': 'good',
+            'status': 'completed',
+            'notes': '',
+            'roadworthiness_notes': '',
+            'damage-TOTAL_FORMS': '3',
+            'damage-INITIAL_FORMS': '0',
+            'damage-MIN_NUM_FORMS': '0',
+            'damage-MAX_NUM_FORMS': '1000',
+        }
+        for category, names in INSPECTION_CHECKLIST.items():
+            for name in names:
+                key = f"item_{category}_{slugify(name)}"
+                data[key] = 'good'
+
+        response = self.test_client.post(reverse('create_inspection'), data)
+
+        self.assertEqual(response.status_code, 302)
+        inspection = VehicleInspection.objects.get(booking=booking)
+        notification = Notification.objects.get(
+            recipient=self.employee,
+            event_key=f'inspection-created:{inspection.pk}',
+        )
+        self.assertEqual(notification.notification_type, 'inspection')
+        self.assertEqual(
+            notification.target_url,
+            reverse('inspection_detail', args=[inspection.pk]),
+        )
+
+    def test_overdue_return_sync_creates_notification(self):
+        booking = self.booking(
+            status='active',
+            collection_date=self.now - timedelta(days=3),
+            expected_return=self.now - timedelta(days=1),
+        )
+
+        sync_operational_notifications()
+
+        notification = Notification.objects.get(
+            recipient=self.employee,
+            event_key=f'return-overdue:{booking.pk}:{booking.expected_return.date()}',
+        )
+        self.assertEqual(notification.notification_type, 'return')
+        self.assertEqual(notification.target_url, reverse('returns_list'))

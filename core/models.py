@@ -562,3 +562,45 @@ class InspectionAuditLog(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+
+
+class Notification(models.Model):
+    TYPE_CHOICES = [
+        ('booking', 'Booking'),
+        ('payment', 'Payment'),
+        ('return', 'Return'),
+        ('inspection', 'Inspection'),
+        ('administration', 'Administration'),
+    ]
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='notifications',
+    )
+    notification_type = models.CharField(max_length=20, choices=TYPE_CHOICES)
+    title = models.CharField(max_length=120)
+    message = models.CharField(max_length=300)
+    target_url = models.CharField(max_length=255, blank=True)
+    event_key = models.CharField(max_length=160)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['recipient', 'event_key'],
+                name='unique_notification_recipient_event',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['recipient', 'read_at', 'created_at'], name='notif_recipient_read_idx'),
+        ]
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return f"{self.recipient}: {self.title}"
+
+    @property
+    def is_read(self):
+        return self.read_at is not None
