@@ -30,7 +30,7 @@
 <div class="card">
   <table>
     <thead>
-      <tr><th>Vehicle</th><th>Owner</th><th class="num">Bookings</th><th class="num">Revenue</th><th class="num">Owner payment</th><th class="num">Expenses</th><th class="num">Profit</th></tr>
+      <tr><th>Vehicle</th><th>Owner</th><th class="num">Bookings</th><th class="num">Revenue</th><th class="num">Owner amount due</th><th class="num">Expenses</th><th class="num">Profit</th></tr>
     </thead>
     <tbody>
       {% for row in vehicle_rows %}
@@ -65,7 +65,7 @@
 {% if missing_agreements %}
 <p style="margin:12px 0 0; font-size:14px;"><span class="badge late">Check</span> {{ missing_agreements }} vehicle{{ missing_agreements|pluralize }} with no owner agreement. KSh {{ unassigned_revenue|floatformat:"0g" }} of revenue and KSh {{ unassigned_expenses|floatformat:"0g" }} of expenses are left out of the profit figure. Set terms under <a href="{% url 'owner_list' %}" style="color:var(--gold);">Owners &amp; contracts</a>.</p>
 {% endif %}
-<p class="muted" style="font-size:13px; margin:10px 0 0;">Profit = revenue − owner payment − expenses + late fees for extra hours (KSh {{ late_fees_total|floatformat:"0g" }}) + car wash fees (KSh {{ car_wash_total|floatformat:"0g" }}).</p>
+<p class="muted" style="font-size:13px; margin:10px 0 0;">Profit = revenue − owner amount due − expenses + late fees for extra hours (KSh {{ late_fees_total|floatformat:"0g" }}) + car wash fees (KSh {{ car_wash_total|floatformat:"0g" }}).</p>
 
 
 <h2>Late returns ({{ late_rows|length }})</h2>
@@ -101,7 +101,7 @@
 </div>
 <p class="muted" style="font-size:13px; margin:10px 0 0;">Day charges are already inside the rental revenue and are shared with owners under their terms. Hours fees go to the business only. Late returns are counted in the month the rental started.</p>
 
-<h2>Owner payouts</h2>
+<h2>Owner amounts due</h2>
 <div class="card">
   {% if owner_rows %}
   <table>
