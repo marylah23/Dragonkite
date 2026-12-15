@@ -2,10 +2,13 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser, Group
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.contrib.auth.models import Group
-from django.test import TestCase, Client as TestClient, override_settings
+from django.template.loader import render_to_string
+from django.test import (
+    SimpleTestCase, TestCase, Client as TestClient, override_settings,
+)
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
@@ -22,6 +25,22 @@ from .models import (
 from .services import busy_vehicle_ids, sync_operational_notifications, vehicle_available
 from .services import notify_staff
 from .views import build_report
+
+
+class StaticAssetUrlTests(SimpleTestCase):
+    def test_dashboard_assets_use_site_root(self):
+        for template_name in (
+            'core/employee_dashboard.html',
+            'core/admin_dashboard.html',
+        ):
+            with self.subTest(template_name=template_name):
+                rendered = render_to_string(
+                    template_name,
+                    {'user': AnonymousUser()},
+                )
+
+                self.assertIn('href="/static/core/css/dashboard.css"', rendered)
+                self.assertIn('src="/static/core/img/logo.jpeg"', rendered)
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
