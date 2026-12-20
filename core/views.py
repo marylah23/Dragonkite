@@ -760,7 +760,12 @@ def edit_agreement(request, pk):
 User = get_user_model()
 
 
+DEVELOPER_USERNAMES = ['marylah']  # shown as Developer on the Staff page; access is unchanged
+
+
 def role_of(user):
+    if user.username in DEVELOPER_USERNAMES:
+        return 'Developer (full access)'
     if user.is_superuser:
         return 'Administrator'
     names = [g.name for g in user.groups.all()]
@@ -1032,7 +1037,7 @@ def edit_client(request, pk):
     })
 
 
-@role_required(is_employee)
+@role_required(is_admin)
 def edit_booking(request, pk):
     booking = get_object_or_404(Booking, pk=pk, status__in=['reserved', 'active'])
     if request.method == 'POST':

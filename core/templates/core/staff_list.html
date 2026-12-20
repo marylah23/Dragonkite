@@ -18,22 +18,22 @@
         <td>{{ p.user.get_full_name|default:"—" }}{% if p.is_me %} <span class="muted">(you)</span>{% endif %}</td>
         <td>{{ p.user.username }}</td>
         <td>
-          {% if p.role == 'Administrator' %}<span class="badge info">Administrator</span>
-          {% elif p.role == 'Employee' %}<span class="badge ok">Employee</span>
+          {% if p.role == 'Employee' %}<span class="badge ok">Employee</span>
+          {% elif p.role == 'Administrator' %}<span class="badge info">Administrator</span>
+          {% elif p.role == 'Developer (full access)' %}<span class="badge" style="background:#FEF3C7; color:#92400E;">Developer (full access)</span>
           {% else %}<span class="badge late">No role</span>{% endif %}
         </td>
-        <td>{% if p.user.is_active %}<span class="badge ok">Active</span>{% else %}<span class="badge late">Deactivated</span>{% endif %}</td>
-        <td>{{ p.user.last_login|date:"j M, g:i A"|default:"Never" }}</td>
-        <td class="row-actions">
+        <td>
+          {% if p.user.is_active %}<span class="badge ok">Active</span>{% else %}<span class="badge late">Deactivated</span>{% endif %}
+        </td>
+        <td>{% if p.user.last_login %}{{ p.user.last_login|date:"j M, g:i A" }}{% else %}<span class="muted">Never</span>{% endif %}</td>
+        <td style="white-space:normal;">
           <a class="chip" href="{% url 'reset_staff_password' p.user.pk %}">Reset password</a>
-          {% if not p.is_me and not p.user.is_superuser %}<a class="chip" href="{% url 'change_staff_role' p.user.pk %}">Change role</a>{% endif %}
-          {% if not p.is_me and not p.user.is_superuser %}
-          <form method="post" action="{% url 'toggle_staff' p.user.pk %}" style="margin:0;"
-                {% if p.user.is_active %}onsubmit="return confirm('Deactivate this account? They will no longer be able to log in.');"{% endif %}>
+          {% if not p.is_me %}
+          <a class="chip" href="{% url 'change_staff_role' p.user.pk %}">Change role</a>
+          <form method="post" action="{% url 'toggle_staff' p.user.pk %}" style="display:block; margin:6px 0 0;">
             {% csrf_token %}
-            <button type="submit" class="clear" style="background:none; border:0; cursor:pointer; padding:0;">
-              {% if p.user.is_active %}Deactivate{% else %}Reactivate{% endif %}
-            </button>
+            <button type="submit" class="muted" style="background:none; border:0; cursor:pointer; padding:0; font-size:14px;">{% if p.user.is_active %}Deactivate{% else %}Reactivate{% endif %}</button>
           </form>
           {% endif %}
         </td>
